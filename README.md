@@ -112,7 +112,7 @@ New here, or not sure? Ask. Simple questions are welcome, and we follow a short 
 - The government tenancy agreement is not in the app, because it has a copyright. You fill it in and add the PDF.
 - Rent, owners and letting need a connection. The day, houses, jobs and inspections work without one.
 - "Suggest rooms" found 73 of 100 rooms on eight real plans. Old scans are harder, and a person must accept each room.
-- It does not make a backup by itself.
+- It does not make a backup by itself. It reminds you when the last one is old.
 
 **A grade is what one person saw on one day.** It is not a structural, fire or safety survey. **It is not legal advice.** "Meets the numbers" compares what you typed with numbers from the government site. It does not replace the signed compliance statement, an assessment by a specialist, or your own reading of the rules. The costs are a rough guide, not a reserve fund study.
 
@@ -135,15 +135,18 @@ One Node server, one SQLite file and a folder with files. No account, no cloud s
 
 ## All Hands Build
 
-[All Hands Build](https://github.com/ihouissa/all-hands-build) is a family of open-source apps for people who build things and look after them. They share one look, and each works alone.
+[All Hands Build](https://github.com/ihouissa/all-hands-build) is a family of six open-source apps for people who build things and look after them. They share one look, and each works alone.
 
 <table>
   <tr>
-    <td width="20%" align="center" valign="top"><a href="https://github.com/ihouissa/unclash"><img src="docs/brand/unclash.svg" width="40" height="40" alt=""><br><b>Unclash</b></a><br>Find the clashes in a building before the builders do.</td>
-    <td width="20%" align="center" valign="top"><a href="https://github.com/ihouissa/barrow"><img src="docs/brand/barrow.svg" width="40" height="40" alt=""><br><b>Barrow</b></a><br>The building site, in your pocket.</td>
-    <td width="20%" align="center" valign="top"><a href="https://github.com/ihouissa/yardwright"><img src="docs/brand/yardwright.svg" width="40" height="40" alt=""><br><b>Yardwright</b></a><br>One plan for every boat in the yard.</td>
-    <td width="20%" align="center" valign="top"><a href="https://github.com/ihouissa/vouch"><img src="docs/brand/vouch.svg" width="40" height="40" alt=""><br><b>Vouch</b></a><br>Change the building. See what it costs.</td>
-    <td width="20%" align="center" valign="top"><a href="https://github.com/ihouissa/sitehand"><img src="docs/brand/sitehand.svg" width="40" height="40" alt=""><br><b>Sitehand</b></a><br>Do the work. Let Sitehand hold the paper.</td>
+    <td width="33%" align="center" valign="top"><a href="https://github.com/ihouissa/unclash"><img src="docs/brand/unclash.svg" width="40" height="40" alt=""><br><b>Unclash</b></a><br>Find the clashes in a building before the builders do.</td>
+    <td width="33%" align="center" valign="top"><a href="https://github.com/ihouissa/barrow"><img src="docs/brand/barrow.svg" width="40" height="40" alt=""><br><b>Barrow</b></a><br>The building site, in your pocket.</td>
+    <td width="33%" align="center" valign="top"><a href="https://github.com/ihouissa/yardwright"><img src="docs/brand/yardwright.svg" width="40" height="40" alt=""><br><b>Yardwright</b></a><br>One plan for every boat in the yard.</td>
+  </tr>
+  <tr>
+    <td width="33%" align="center" valign="top"><a href="https://github.com/ihouissa/vouch"><img src="docs/brand/vouch.svg" width="40" height="40" alt=""><br><b>Vouch</b></a><br>Change the building. See what it costs.</td>
+    <td width="33%" align="center" valign="top"><a href="https://github.com/ihouissa/sitehand"><img src="docs/brand/sitehand.svg" width="40" height="40" alt=""><br><b>Sitehand</b></a><br>Do the work. Let Sitehand hold the paper.</td>
+    <td width="33%" align="center" valign="top"><img src="docs/brand/goodrepair.svg" width="40" height="40" alt=""><br><b>Goodrepair</b><br>Every room, its condition and its history, in one place.</td>
   </tr>
 </table>
 

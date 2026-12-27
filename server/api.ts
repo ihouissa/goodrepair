@@ -2,7 +2,7 @@ import { randomBytes, randomUUID } from 'node:crypto'
 import { APP } from '../shared/app.ts'
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
 import { z } from 'zod'
-import { ACTIONS, attention, CERT_KINDS, digits, INSPECTION_KINDS, isDate, ITEM_KINDS, JOB_STATES, nextDue, PROPERTY_TYPES, ROOM_KINDS, STANDARD, todayIn, type AlertInput, type Repeat } from '../shared/rules.ts'
+import { ACTIONS, attention, BACKUP_DAYS, CERT_KINDS, digits, INSPECTION_KINDS, isDate, ITEM_KINDS, JOB_STATES, nextDue, PROPERTY_TYPES, ROOM_KINDS, STANDARD, todayIn, type AlertInput, type Repeat } from '../shared/rules.ts'
 import { check, checkAll, isBoarding, NO_BOARDING, houseRooms, isNzRental, isTime, keepUntil, NZ_TEMPLATES, STANDARDS, STATE_WORD, type Answers, type Healthy, type Standard } from '../shared/nz.ts'
 import { LISTS, readLines, same, type ListKind } from '../shared/importing.ts'
 import { PROVINCES, setProvince } from '../shared/rent.ts'
@@ -18,7 +18,7 @@ import { folder } from './folder.ts'
 import { messages } from './messages.ts'
 import { checkCode, makeLimit, newSecret, plainCode, recoveryCodes, digest as sha, type Box } from './second.ts'
 import type { Mail } from './mail.ts'
-import { afterRestore, lookAt, makeBackup, roomFor, swapIn, tidy } from './backup.ts'
+import { afterRestore, lastBackup, lookAt, makeBackup, roomFor, swapIn, tidy } from './backup.ts'
 import { exportZip, TABLES } from './export.ts'
 
 const keys = <T extends object>(o: T) => Object.keys(o) as [string, ...string[]]
@@ -486,12 +486,17 @@ export function api(app: FastifyInstance, db: Db, store: Store, testSignIn: () =
   // ---- Backup and restore ----
   /** First the password, then a normal download: a large backup does not have to fit in the memory of the browser. */
   const wanted = new Map<string, { user: string; password: string | null; end: number }>()
+  app.get('/api/backup', async req => { admin(req); return lastBackup(db) })
+  app.post('/api/backup/remind', async req => { const u = admin(req), b = parse(z.object({ days: z.literal([...BACKUP_DAYS]) }), req.body); db.setSetting('backup_remind', b.days); log(u, null, 'changed', 'settings', 'backup', `remind after ${b.days} days`); return { ok: true } })
   app.post('/api/backup', async req => { const u = admin(req), b = parse(z.object({ password: z.string().max(200).nullable().default(null) }), req.body); if (b.password !== null && b.password.length < 10) throw new Fault(400, 'Use 10 characters or more for the password.'); const t = randomBytes(24).toString('base64url'); for (const [k, w] of wanted) if (w.end < Date.now()) wanted.delete(k); wanted.set(t, { user: u.id, password: b.password, end: Date.now() + 60_000 }); return { path: `/api/backup/${t}` } })
-  app.get<{ Params: { token: string } }>('/api/backup/:token', async (req, reply) => { const u = admin(req), w = wanted.get(req.params.token); wanted.delete(req.params.token); if (!w || w.user !== u.id || w.end < Date.now()) throw new Fault(404, 'Press "Make a backup" again.'); log(u, null, 'made', 'backup', 'backup', w.password ? 'with a password' : 'without a password'); return reply.type('application/octet-stream').header('content-disposition', `attachment; filename="property-backup-${today()}${w.password ? '.locked' : '.zip'}"`).send(await makeBackup(db, dir, APP.name, w.password)) })
+  app.get<{ Params: { token: string } }>('/api/backup/:token', async (req, reply) => { const u = admin(req), w = wanted.get(req.params.token); wanted.delete(req.params.token); if (!w || w.user !== u.id || w.end < Date.now()) throw new Fault(404, 'Press "Make a backup" again.'); log(u, null, 'made', 'backup', 'backup', w.password ? 'with a password' : 'without a password')
+    // It counts only when the whole file went out. A download that stops half way is not a backup
+    const at = now(); reply.raw.once('finish', () => { try { if (req.method === 'GET' && reply.raw.statusCode === 200) db.setSetting('backup_at', at) } catch (e) { app.log.error(e) } })
+    return reply.type('application/octet-stream').header('content-disposition', `attachment; filename="property-backup-${today()}${w.password ? '.locked' : '.zip'}"`).send(await makeBackup(db, dir, APP.name, w.password)) })
   /** Also on a new, empty copy: then nobody can sign in yet. */
   const mayRestore = (req: FastifyRequest) => db.one('SELECT 1 FROM users') ? admin(req) : null, busyRestore = { on: false }
   app.post('/api/restore/look', async req => { mayRestore(req); tidy(dir); if (busyRestore.on) throw new Fault(409, 'Another backup is being read.'); busyRestore.on = true; try { const part = await req.file({ limits: { fileSize: Math.min(60e9, roomFor(dir) / 2), files: 1 } }); if (!part) throw new Fault(400, 'There is no file.'); const p = (part.fields.password as { value?: string } | undefined)?.value || null; return await lookAt(dir, part.file, p, db) } finally { busyRestore.on = false } })
-  app.post('/api/restore/go', async (req, reply) => { const u = mayRestore(req), b = parse(z.object({ id: text(40), yes: z.literal('RESTORE', { error: 'Write RESTORE to go on.' }) }), req.body), was = afterRestore(db), r = swapIn(db, dir, b.id); was(); tickets.clear(); waiting.clear(); log(null, null, 'restored', 'backup', 'backup', `by ${u?.email ?? 'a new copy'}. The old data is in ${r.kept.split('/').at(-1)}`); reply.header('set-cookie', 'pa_session=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0'); return { kept: r.kept } })
+  app.post('/api/restore/go', async (req, reply) => { const u = mayRestore(req), b = parse(z.object({ id: text(40), yes: z.literal('RESTORE', { error: 'Write RESTORE to go on.' }) }), req.body), was = afterRestore(db), r = swapIn(db, dir, b.id); was(); db.setSetting('backup_at', r.made); tickets.clear(); waiting.clear(); log(null, null, 'restored', 'backup', 'backup', `by ${u?.email ?? 'a new copy'}. The old data is in ${r.kept.split('/').at(-1)}`); reply.header('set-cookie', 'pa_session=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0'); return { kept: r.kept } })
 
   // ---- Export: people own their data ----
   app.get<{ Querystring: { property?: string } }>('/api/export.zip', async (req, reply) => { const u = req.query.property ? cashier(req) : admin(req); if (req.query.property) find(u, 'properties', req.query.property); log(u, req.query.property ?? null, 'exported', 'everything', 'export'); return reply.type('application/zip').header('content-disposition', `attachment; filename="export-${today()}.zip"`).send(exportZip(db, store, settings(), req.query.property)) })

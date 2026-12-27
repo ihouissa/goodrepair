@@ -40,7 +40,9 @@ We use the Tailscale way every day. The Caddy lines follow its documentation; we
 - **Restore** first looks at the file and says what is in it. Then you write RESTORE. The old data stays in a folder `old-…` next to the new data. Delete that folder yourself when you do not need it.
 - After a restore everybody signs in again. Private links and people that you stopped after the backup stay stopped, if you restore into the same copy. On a new computer, look at **Settings > Links**.
 
-The app does not make a backup by itself. Put it in your calendar, keep the file on another computer, and try to restore it once on a second copy. To make a copy at night, copy the `DATA` folder while the server is stopped.
+The app does not make a backup by itself, but it reminds you. When the last backup is a week old, managers with full rights see it on **Today** and in the morning email. Under **Settings > Backup and export** you see the date of the last backup, and you can choose a month, or no reminder. Only a download that is complete counts. A copy that you make in another way does not count.
+
+Keep the file on another computer, and try to restore it once on a second copy. To make a copy at night, copy the `DATA` folder while the server is stopped.
 
 **Export** gives tables and files for people and other programs. It is not a backup.
 

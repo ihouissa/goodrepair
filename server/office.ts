@@ -2,10 +2,11 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 import { z } from 'zod'
-import { addDays, addMonths, dayText, daysBetween, inWords, isDate, money as say, when, type Alert } from '../shared/rules.ts'
+import { addDays, addMonths, backupDue, dayText, daysBetween, inWords, isDate, money as say, todayIn, when, type Alert } from '../shared/rules.ts'
 import { bondFaults, CATEGORIES, planState, feeOf, ledger, LETTERS, lateSteps, matchLine, MONEY_KINDS, monthOf, rateOn, readBank, received, rentFaults, SERVED, statement, type Candidate, type MoneyRow, type Rate, type Term } from '../shared/rent.ts'
 import { isBoarding, isTime, NO_BOARDING } from '../shared/nz.ts'
 import { Fault, type User } from './auth.ts'
+import { lastBackup } from './backup.ts'
 import { readCsv } from '../shared/csv.ts'
 import type { Db, Row } from './db.ts'
 import type { Store } from './files.ts'
@@ -145,6 +146,7 @@ export function office(ctx: Ctx) {
       if (u.money) for (const p of db.all('SELECT * FROM plans WHERE ended_on IS NULL').filter(p => names.has(p.property_id))) { const t = db.get('tenancies', p.tenancy_id)!, x = planState(p as never, account(db, t, t0).ledger.balance, t0); if (x.behind > 0) add(2, 'late', `y${p.id}`, p.property_id, t.names, `Payment plan: ${M(x.behind, p.property_id)} behind`, `/tenancy/${t.id}`) }
       if (u.money) for (const c of db.all('SELECT * FROM charges WHERE paid_on IS NULL AND due_date < ?', t0).filter(c => names.has(c.property_id))) add(6, 'soon', `g${c.id}`, c.property_id, c.text, `${M(c.amount, c.property_id)} is not paid, due ${c.due_date}`, `/tenancy/${c.tenancy_id}`)
       for (const o of u.money ? db.all('SELECT id, name FROM owners WHERE archived = 0').filter(x => seesOwner(u, x.id)) : []) { const m = nextMonth(o.id); if (m.to < t0 && db.one('SELECT 1 FROM money WHERE owner_id = ?', o.id)) add(5, when(addDays(m.to, 10), t0, 10) === 'late' ? 'late' : 'soon', `o${o.id}`, '', o.name, `Statement for ${m.from.slice(0, 7)} is not made yet`, `/owner/${o.id}`) }
+      if (u.every && u.money && ps.length) { const b = lastBackup(db), local = (at: string) => todayIn(settings().zone, new Date(at)), due = backupDue(b.last && local(b.last), local(db.one('SELECT min(created_at) a FROM users')!.a), b.remind, t0); if (due) add(3, 'soon', 'backup', '', 'Backup', due, '/settings/export') }
       for (const p of homes) if (!let_.has(p.id) && !db.one("SELECT 1 FROM listings WHERE property_id = ? AND status = 'open'", p.id)) add(6, 'soon', `v${p.id}`, p.id, 'Empty', 'Nobody lives here, and it is not to let', '/letting')
     }
     const tasks = db.all('SELECT * FROM tasks WHERE done_at IS NULL OR done_at >= ? ORDER BY done_at IS NOT NULL, ifnull(due_date, ?)', `${t0}T00`, '9').filter(t => mayTask(u, t)).map(t => ({ ...t, property: t.property_id && names.get(t.property_id), person: t.user_id && db.get('users', t.user_id)?.name }) as Row); for (const t of tasks) if (!t.done_at) event(t.due_date, t.title, t.property_id ?? '', '/')

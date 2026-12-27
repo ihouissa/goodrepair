@@ -1635,6 +1635,13 @@ const words: Record<string, string> = {
   "{0} rooms have a grade.": "{0} غرف لها تقييم.",
   "{0} rooms have a grade": "{0} غرف لها تقييم",
   "Worse than before: {0}": "أسوأ من قبل: {0}",
-  "Better than before: {0}": "أفضل من قبل: {0}"
+  "Better than before: {0}": "أفضل من قبل: {0}",
+  "Last backup:": "آخر نسخة احتياطية:",
+  "No backup yet.": "لا توجد نسخة احتياطية بعد.",
+  "Nobody has made a backup yet": "لم يُنشئ أحد نسخة احتياطية بعد",
+  "The last backup was {0}": "كانت آخر نسخة احتياطية {0}",
+  "Remind me on Today": "ذكّرني في صفحة اليوم",
+  "Each month": "كل شهر",
+  "Never": "أبدًا"
 }
 export default words

@@ -2,15 +2,19 @@
 import { useState } from 'react'
 import { Download, HardDriveDownload } from 'lucide-react'
 import { Button, Checkbox, Dialog, Facts, Field, Input, Note, Option, Segmented } from '../family'
-import { del, http, post, restoring, useData } from '../lib/api'
+import { del, get, http, post, refresh, restoring, useData } from '../lib/api'
 import { useSession } from '../lib/session'
-import { Confirm, day, FormDialog, PickFile, Section, size, useAct } from '../parts'
+import { Confirm, Day, day, FormDialog, PickFile, Section, size, useAct } from '../parts'
 
 type Look = { id: string; made: string; organisation: string; counts: Record<string, number>; missing: number; managers: string[]; locked: boolean }
+type Last = { last: string | null; remind: number }
+/** The browser does the download, so this page asks the server when it is complete. */
+async function seen(before: string | null) { for (let i = 0; i < 60; i++) { await new Promise(r => setTimeout(r, 2000)); try { if ((await get<Last>('/api/backup')).last !== before) return refresh() } catch { return } } }
 export function Backup() {
+  const { data: b } = useData<Last>('/api/backup'), act = useAct()
   const [open, setOpen] = useState(false), [pass, setPass] = useState(''), [lock, setLock] = useState(true), [again, setAgain] = useState(''), [busy, setBusy] = useState(false), [error, setError] = useState('')
-  const make = async () => { if (lock && pass.length < 10) return setError('Use 10 characters or more.'); if (lock && pass !== again) return setError('The two passwords are not the same.'); setBusy(true); setError(''); try { const { path } = await http('POST', '/api/backup', { password: lock ? pass : null }), a = document.createElement('a'); a.href = path; a.download = ''; a.click(); setOpen(false); setPass(''); setAgain('') } catch (e) { setError((e as Error).message) } setBusy(false) }
-  return <><Section title="Backup"><p>One file with everything: all data, photos, plans and documents. Keep it on another computer or disk, and make one each week.</p><div className="fam-line pa-top"><Button kind="main" icon={HardDriveDownload} onClick={() => setOpen(true)}>Make a backup</Button><Restore /></div></Section>
+  const make = async () => { if (lock && pass.length < 10) return setError('Use 10 characters or more.'); if (lock && pass !== again) return setError('The two passwords are not the same.'); setBusy(true); setError(''); try { const { path } = await http('POST', '/api/backup', { password: lock ? pass : null }), a = document.createElement('a'); a.href = path; a.download = ''; a.click(); void seen(b?.last ?? null); setOpen(false); setPass(''); setAgain('') } catch (e) { setError((e as Error).message) } setBusy(false) }
+  return <><Section title="Backup"><p>One file with everything: all data, photos, plans and documents. Keep it on another computer or disk, and make one each week.</p>{b && <><p className="fam-soft pa-top">{b.last ? <>Last backup: <Day value={b.last} /></> : 'No backup yet.'}</p><div className="fam-line pa-top"><span className="fam-soft">Remind me on Today</span><Segmented label="Remind me on Today" value={String(b.remind)} onChange={v => void act(() => post('/api/backup/remind', { days: Number(v) }))} items={[{ value: '7', label: 'Each week' }, { value: '30', label: 'Each month' }, { value: '0', label: 'Never' }]} /></div></>}<div className="fam-line pa-top"><Button kind="main" icon={HardDriveDownload} onClick={() => setOpen(true)}>Make a backup</Button><Restore /></div></Section>
     {open && <Dialog open onOpenChange={o => !o && setOpen(false)} title="Make a backup" foot={<><Button onClick={() => setOpen(false)}>Cancel</Button><Button kind="main" busy={busy} disabled={busy} onClick={() => void make()}>Make it</Button></>}><div className="fam-stack"><Option control={<Checkbox checked={lock} onCheckedChange={setLock} />}>Lock it with a password</Option>{lock ? <><Field label="Password for this backup"><Input type="password" autoComplete="new-password" value={pass} onChange={e => setPass(e.target.value)} /></Field><Field label="The same password again"><Input type="password" autoComplete="new-password" value={again} onChange={e => setAgain(e.target.value)} /></Field><Note tone="soon">Write it down in a safe place. Without it nobody can open the backup, also not we.</Note></> : <Note tone="late">Everybody who gets this file can read all names, photos and amounts.</Note>}{error && <p className="fam-error" role="alert">{error}</p>}</div></Dialog>}</>
 }
 /** Look first, then a clear yes. Also on the first page of a new copy. */
