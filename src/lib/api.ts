@@ -1,13 +1,15 @@
 import { createContext, useEffect, useSyncExternalStore } from 'react'
 
 export class ApiError extends Error { status: number; constructor(status: number, message: string) { super(message); this.status = status } }
+/** A restore ends every session. Until the person has read where the old data is, an answer "sign in first" must not close that message. */
+export const restoring = { on: false }
 export const NO_SIGNAL = 'No connection to the server.'
 /** Status 0 means: no connection. */
 export async function http<T = any>(method: string, path: string, body?: unknown, wait?: number): Promise<T> {
   let r: Response
   try { r = await fetch(path, { method, headers: body === undefined || body instanceof FormData ? undefined : { 'content-type': 'application/json' }, body: body === undefined ? undefined : body instanceof FormData ? body : JSON.stringify(body), signal: wait ? AbortSignal.timeout(wait) : undefined }) } catch { throw new ApiError(0, NO_SIGNAL) }
   const json = r.headers.get('content-type')?.includes('json') ? await r.json().catch(() => null) : null
-  if (!r.ok) { if (r.status === 401 && !path.startsWith('/api/signin')) window.dispatchEvent(new Event('signed-out')); throw new ApiError(r.status, json?.error ?? (r.status >= 502 ? NO_SIGNAL : 'Something went wrong. Try again.')) }
+  if (!r.ok) { if (r.status === 401 && !path.startsWith('/api/signin') && !restoring.on) window.dispatchEvent(new Event('signed-out')); throw new ApiError(r.status, json?.error ?? (r.status >= 502 ? NO_SIGNAL : 'Something went wrong. Try again.')) }
   return json
 }
 export const get = <T,>(p: string, wait?: number) => http<T>('GET', p, undefined, wait), post = <T = { id: string }>(p: string, b: unknown = {}) => http<T>('POST', p, b), patch = (p: string, b: unknown) => http('PATCH', p, b), del = <T = { ok: true; kept?: boolean }>(p: string) => http<T>('DELETE', p)
