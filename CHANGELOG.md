@@ -1,0 +1,6 @@
+# Changes
+
+## 0.1.0, not released yet
+First version: properties, buildings, floors, rooms and items; plans from PDF or picture; a simple 3D model; inspections that work without signal; reports; problems, jobs, repeating work and certificates; looking ahead; export. For rental houses in New Zealand: a house from a few numbers, tenancy, notice and visit times, Healthy Homes, smoke alarms, start and end of tenancy. For the office: today, rent and bank lines, letters, bond, owners and statements, letting, tasks, and private pages for tenants and owners.
+
+Later in the same version: email and messages, import from CSV and Excel, backup and restore, a second step at sign-in, managers with fewer rights, work without signal for the day and new inspections, pages for contractors and for people who look for a home, prices next to each other, keys, meters, water charges, payment plans, pets, signatures, one PDF for the Tribunal, invoices with GST, the year for the accountant, numbers, QR labels, calendar link, a route for the visits, a currency for each property, province days, doors, windows and roof in 3D, models with rooms, better suggested rooms with names, and Arabic. An independent review by an AI agent found 19 weaknesses in the security; all are fixed.

@@ -1,0 +1,10 @@
+node_modules/
+dist/
+.builds/
+data/
+data-sample/
+data-sample-gulf/
+test-results/
+playwright-report/
+*.log
+.DS_Store

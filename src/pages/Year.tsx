@@ -1,0 +1,25 @@
+// The year of an owner for the accountant, and the invoice for the management fee.
+import { useParams } from 'react-router'
+import { Download, Printer } from 'lucide-react'
+import { Button, Facts, Select } from '../family'
+import { writeCsv } from '../../shared/csv.ts'
+import { plainMoney } from '../../shared/rules.ts'
+import { CATEGORIES, MONEY_KINDS } from '../../shared/rent.ts'
+import { useData } from '../lib/api'
+import { useSession } from '../lib/session'
+import { useNavigate } from 'react-router'
+import { Back, Cash, Coin, Day, Frame, Load, useTitle } from '../parts'
+
+type Y = { owner: { id: string; name: string }; organisation: string; currency: string; from: string; to: string; homes: { name: string; rent: number; other: number; bills: { label: string; amount: number }[]; fee: number }[]; paid: number; paid_in: number; rows: { date: string; property: string | null; kind: 'rent'; category: string; text: string; amount: number }[] }
+export function YearPage() {
+  const { id = '', year = '' } = useParams(), { data: d, error } = useData<Y>(`/api/owners/${id}/year/${year}`), go = useNavigate(), { today } = useSession(), now = Number(today.slice(0, 4)) + (today.slice(5) >= '04-01' ? 1 : 0); useTitle(`Year ${year}`)
+  const csv = d && `data:text/csv;charset=utf-8,${encodeURIComponent(writeCsv(['Date', 'Property', 'Kind', 'Category', 'Text', `Amount ${d.currency}`], d.rows.map(r => [r.date, r.property ?? '', MONEY_KINDS[r.kind], r.kind as string === 'bill' ? CATEGORIES[(r.category || 'other') as 'other'] : '', r.text, Number(plainMoney(r.amount, d.currency))])))}`
+  return <Frame><Load data={d} error={error}>{d && <Coin value={d.currency}><div className="pa-noprint"><Back to={`/owner/${id}`}>{d.owner.name}</Back><div className="fam-line pa-reporttools"><span style={{ width: 210 }}><Select label="Tax year" items={Array.from({ length: 6 }, (_, i) => ({ value: String(now - i), label: `Year to 31 March ${now - i}` }))} value={year} onValueChange={v => go(`/owner/${id}/year/${v}`, { replace: true })} /></span><a className="fam-btn" download={`year-${year}.csv`} href={csv ?? ''}><Download className="fam-icon" aria-hidden />CSV</a><Button kind="main" icon={Printer} onClick={() => print()}>Print</Button></div></div>
+    <article className="pa-report"><header>{d.organisation && <p className="fam-soft">{d.organisation}</p>}<h1>Income and costs</h1><p>{d.owner.name}</p><p className="fam-soft"><Day value={d.from} /> to <Day value={d.to} /></p></header>{d.homes.map(h => { const cost = h.bills.reduce((s, b) => s + b.amount, 0) + h.fee; return <section key={h.name}><h2>{h.name || 'All properties'}</h2><Facts rows={[...(h.rent ? [{ name: 'Rent', value: <Cash value={h.rent} /> }] : []), ...(h.other ? [{ name: 'Other income', value: <Cash value={h.other} /> }] : []), ...h.bills.map(b => ({ name: b.label, value: <Cash value={-b.amount} /> })), ...(h.fee ? [{ name: 'Management fee, with tax', value: <Cash value={-h.fee} /> }] : []), { name: 'Left', value: <Cash value={h.rent + h.other - cost} />, total: true }]} /></section> })}{!d.homes.length && <p>Nothing is written down in this year.</p>}
+      <h2>Paid</h2><Facts rows={[{ name: 'Paid to the owner', value: <Cash value={d.paid} /> }, { name: 'Paid in by the owner', value: <Cash value={d.paid_in} /> }]} /><p className="fam-small fam-soft">By the day of the payment, as it was written down. It is not a tax return: the accountant decides what counts, for example if a cost is a repair or an improvement.</p></article></Coin>}</Load></Frame>
+}
+type Inv = { number: number; date: string; owner_id: string; statement_id: string; data: { seller: string; seller_address: string; tax_number: string; buyer: string; buyer_contact: string; lines: { text: string; net: number }[]; net: number; tax: number; total: number; currency: string; paid: string } }
+export function InvoicePage() {
+  const { id = '' } = useParams(), { data: i, error } = useData<Inv>(`/api/invoices/${id}`); useTitle('Invoice')
+  return <Frame><Load data={i} error={error}>{i && <Coin value={i.data.currency}><div className="pa-noprint"><Back to={`/statement/${i.statement_id}`}>Statement</Back><div className="fam-line pa-reporttools"><Button kind="main" icon={Printer} onClick={() => print()}>Print or save as PDF</Button></div></div><article className="pa-report"><header><h1>{i.data.tax ? 'Tax invoice' : 'Invoice'} {String(i.number).padStart(4, '0')}</h1><p className="fam-soft"><Day value={i.date} /></p></header><div className="pa-cols"><div><p className="fam-soft">From</p><p><b>{i.data.seller}</b></p>{i.data.tax_number && <p>GST number {i.data.tax_number}</p>}<p>{i.data.seller_address}</p></div><div><p className="fam-soft">To</p><p><b>{i.data.buyer}</b></p><p>{i.data.buyer_contact}</p></div></div><Facts rows={[...i.data.lines.map(l => ({ name: l.text, value: <Cash value={l.net} /> })), { name: 'Without GST', value: <Cash value={i.data.net} /> }, { name: 'GST', value: <Cash value={i.data.tax} /> }, { name: 'Total', value: <Cash value={i.data.total} />, total: true }]} /><p>{i.data.paid}.</p></article></Coin>}</Load></Frame>
+}

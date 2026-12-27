@@ -1,0 +1,49 @@
+import { useEffect, useState } from 'react'
+import { useNavigate, useSearchParams } from 'react-router'
+import { ClipboardCheck, Plus } from 'lucide-react'
+import { Bar, Button, Checkbox, Empty, Field, Input, Option, PageHead, Select } from '../family'
+import { INSPECTION_KINDS } from '../../shared/rules.ts'
+import { post, useData } from '../lib/api'
+import { byName, latest } from '../lib/bundle'
+import { canLock } from '../lib/vault'
+import { savedPacks, startHere, type NewInspection as Start } from '../lib/offline'
+import { useSession } from '../lib/session'
+import { Back, choices, Day, Due, Frame, LinkButton, Links, Load, pick, Quiet, Section, useTitle } from '../parts'
+import type { Bundle, InspectionRow, Pack, Person, Property, Template } from '../lib/types'
+
+export function Inspections() {
+  useTitle('Inspections'); const { data, error } = useData<InspectionRow[]>('/api/inspections'), { user } = useSession(), [saved, setSaved] = useState<Pack[]>([])
+  useEffect(() => { void savedPacks(user.id).then(setSaved) }, [user.id])
+  const off = !data && error?.status === 0, waiting = saved.filter(p => p.inspection.status === 'open' && data && !data.some(i => i.id === p.inspection.id) && p.here), open = data?.filter(i => i.status === 'open') ?? [], done = data?.filter(i => i.status === 'finished').sort((a, b) => b.finished_at!.localeCompare(a.finished_at!)) ?? [], mine = open.filter(i => i.assigned_to === user.id), rest = open.filter(i => i.assigned_to !== user.id)
+  const rows = (a: InspectionRow[]) => <Links rows={a.map(i => ({ id: i.id, to: `/inspection/${i.id}`, title: i.name, text: `${i.property}${i.person ? `, ${i.person}` : ''}`, state: undefined, end: <span className="pa-prog"><span className="fam-small">{i.done} of {i.total} rooms</span><Bar value={i.total ? i.done! / i.total * 100 : 0} label={`${i.done} of ${i.total} rooms`} /><Due date={i.due_date} /></span> }))} />
+  return <Frame><PageHead title="Inspections"><LinkButton to="/inspections/new" kind="main" icon={Plus}>New inspection</LinkButton></PageHead>
+    {off ? <Section title="Saved on this device">{saved.length ? <Links rows={saved.map(p => ({ id: p.inspection.id, to: `/inspection/${p.inspection.id}`, title: p.inspection.name, text: p.property.name }))} /> : <Quiet>None. Open an inspection one time with a connection. Then it works without.</Quiet>}</Section>
+      : <Load data={data} error={error}>{!data?.length && !waiting.length ? <Empty icon={ClipboardCheck} title="No inspections yet" text="Choose a property and its rooms, then go through them with a phone." /> : <>{waiting.length > 0 && <Section title="On this device, not sent yet"><Links rows={waiting.map(p => ({ id: p.inspection.id, to: `/inspection/${p.inspection.id}`, title: p.inspection.name, text: p.property.name }))} /></Section>}{mine.length > 0 && <Section title="For you">{rows(mine)}</Section>}{rest.length > 0 && <Section title={mine.length ? 'For others' : 'Open'}>{rows(rest)}</Section>}{done.length > 0 && <Section title="Finished"><Links rows={done.map(i => ({ id: i.id, to: `/inspection/${i.id}`, title: i.name, text: i.property, state: { tone: 'done', text: 'Finished' }, end: <Day value={i.finished_at} /> }))} /></Section>}</>}</Load>}</Frame>
+}
+
+export function NewInspection() {
+  useTitle('New inspection'); const [q] = useSearchParams(), go = useNavigate(), { user, manager, today } = useSession(), all = useData<{ properties: Property[] }>('/api/portfolio'), list = all.data?.properties.filter(p => !p.archived)
+  const [property, setProperty] = useState(q.get('property') ?? ''), id = property || (list?.length === 1 ? list[0].id : ''), { data: b, error } = useData<Bundle>(id ? `/api/properties/${id}` : null), templates = useData<Template[]>('/api/templates').data?.filter(t => !t.archived), people = useData<Person[]>('/api/people').data
+  const [template, setTemplate] = useState<string | null>(null), [name, setName] = useState<string | null>(null), [kind, setKind] = useState<string | null>(null), [who, setWho] = useState(user.id), [due, setDue] = useState(today), [off, setOff] = useState<Set<string>>(new Set()), [fault, setFault] = useState(''), [busy, setBusy] = useState(false)
+  useEffect(() => setOff(new Set()), [id])
+  const first = (b?.rental ? templates?.find(x => /^rental/i.test(x.name) && x.kind === 'routine') : templates?.find(x => x.kind === 'routine' && !/^rental/i.test(x.name))) ?? templates?.[0], t = templates?.find(x => x.id === (template ?? first?.id)), rooms = b?.rooms.filter(r => !r.archived) ?? [], on = rooms.filter(r => !off.has(r.id)), title = name ?? (t ? `${t.name}, ${new Intl.DateTimeFormat('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(today))}` : 'Inspection')
+  const flip = (ids: string[], x: boolean) => setOff(o => { const n = new Set(o); for (const i of ids) if (x) n.delete(i); else n.add(i); return n })
+  const start = async () => { setBusy(true); setFault(''); try { const start = { id: crypto.randomUUID(), property_id: id, name: title, kind: kind ?? t?.kind ?? 'routine', template_id: t?.id ?? null, rooms: on.map(r => r.id), assigned_to: who || null, due_date: due || null }; if (navigator.onLine) try { await post('/api/inspections', start); return go(`/inspection/${start.id}`, { replace: true }) } catch (e) { if ((e as { status?: number }).status !== 0) throw e }
+    // No connection: begin on this device, and send it later
+    if (!canLock()) throw new Error('No connection.'); await startHere(user.id, start, hereOnly(b!, start, t?.body ?? [])); go(`/inspection/${start.id}`, { replace: true }) } catch (e) { setFault((e as Error).message); setBusy(false) } }
+  return <Frame><Back to={q.get('property') ? `/p/${q.get('property')}` : '/inspections'}>Back</Back><PageHead title="New inspection" /><Load data={list && templates && people} error={all.error}><div className="fam-two"><div className="fam-stack">
+      <Field label="Property"><Select label="Property" items={[...(id ? [] : [{ value: '', label: 'Choose' }]), ...pick(list ?? [])]} value={id} onValueChange={v => setProperty(v ?? '')} /></Field>
+      {id && <Load data={b} error={error}><Section title="Rooms" action={<><span className="fam-soft">{on.length} of {rooms.length}</span><Button kind="quiet" onClick={() => flip(rooms.map(r => r.id), on.length < rooms.length)}>{on.length < rooms.length ? 'All' : 'None'}</Button></>}>{!rooms.length && <Quiet>This property has no rooms yet. Add them under "Floors and plans".</Quiet>}
+        {b?.floors.toSorted((x, y) => x.building_id.localeCompare(y.building_id) || x.level - y.level).map(f => { const r = rooms.filter(x => x.floor_id === f.id).sort(byName), n = r.filter(x => !off.has(x.id)).length; return r.length > 0 && <details key={f.id} className="pa-pickfloor" open={b.floors.length < 4}><summary><Option control={<Checkbox checked={n === r.length} indeterminate={n > 0 && n < r.length} onCheckedChange={x => flip(r.map(y => y.id), x)} />}><b>{f.name}</b>{b.buildings.length > 1 && <span className="fam-soft"> {b.buildings.find(g => g.id === f.building_id)?.name}</span>} <span className="fam-soft">{n} of {r.length}</span></Option></summary><div className="pa-rooms">{r.map(x => <Option key={x.id} control={<Checkbox checked={!off.has(x.id)} onCheckedChange={y => flip([x.id], y)} />}>{x.name}</Option>)}</div></details> })}</Section></Load>}</div>
+    <div className="fam-stack"><Field label="Template" help={t ? `${t.body.length} things to check. You can change templates in Settings.` : 'Only grades, notes and photos.'}><Select label="Template" items={[...pick(templates ?? []), { value: 'free', label: 'Without a template' }]} value={template ?? first?.id ?? 'free'} onValueChange={v => { setTemplate(v); setKind(null) }} /></Field>
+      <Field label="Name"><Input value={title} onChange={e => setName(e.target.value)} /></Field><Field label="Kind" help={(kind ?? t?.kind) === 'out' ? 'The grades are compared with the last "start of tenancy" report.' : undefined}><Select label="Kind" items={choices(INSPECTION_KINDS)} value={kind ?? t?.kind ?? 'routine'} onValueChange={setKind} /></Field>
+      {manager && <Field label="Person" help="Only people with access to this property."><Select label="Person" items={[{ value: '', label: 'Anybody' }, ...pick((people ?? []).filter(p => p.active && (p.role === 'manager' || p.properties.includes(id))))]} value={who} onValueChange={v => setWho(v ?? '')} /></Field>}
+      <Field label="Finish before"><Input type="date" value={due} onChange={e => setDue(e.target.value)} /></Field>{fault && <p className="fam-error" role="alert">{fault}</p>}<Button kind="main" wide disabled={!id || !on.length || busy} onClick={() => void start()}>Start</Button></div></div></Load></Frame>
+}
+
+/** The same as the server makes, from the copy of the house on this device. */
+function hereOnly(b: Bundle, s: Start, template: Template['body']): Pack {
+  const l = latest(b), rooms = b.rooms.filter(r => s.rooms.includes(r.id)), ids = new Set(s.rooms)
+  return { here: true, inspection: { id: s.id, property_id: s.property_id, name: s.name, kind: s.kind, status: 'open', assigned_to: s.assigned_to, due_date: s.due_date, finished_at: null, created_at: new Date().toISOString(), template, rooms: s.rooms, report: null, summary: '', visit_at: null, notice_at: null }, today: b.today, start: null, tenancy: b.tenancies.find(t => t.start_date <= b.today && (!t.end_date || t.end_date >= b.today)) ?? null, last_visit: b.rental?.last_visit ?? null, rental: !!b.rental, property: b.property, buildings: b.buildings, floors: b.floors, rooms, items: b.items.filter(i => !i.archived && i.room_id && ids.has(i.room_id)), entries: [], problems: [], files: [],
+    before: [...l.values()].map(x => ({ room_id: x.now.room_id, item_id: x.now.item_id, grade: x.now.grade!, graded_at: x.now.finished_at })), known: b.problems.filter(p => p.status !== 'closed' && p.room_id && ids.has(p.room_id)) }
+}

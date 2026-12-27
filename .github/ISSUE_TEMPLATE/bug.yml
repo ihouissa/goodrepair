@@ -1,0 +1,16 @@
+name: Something does not work
+description: Tell us what happened.
+labels: [bug]
+body:
+  - type: markdown
+    attributes: { value: "Is it about security? Do not write it here. See SECURITY.md." }
+  - type: textarea
+    attributes: { label: "What did you do, and what happened?", placeholder: "1. I opened an inspection on the phone. 2. I pressed Take a photo. 3. ..." }
+    validations: { required: true }
+  - type: textarea
+    attributes: { label: "What did you expect?" }
+  - type: input
+    attributes: { label: "Phone or computer, and browser", placeholder: "iPhone 15, Safari" }
+    validations: { required: true }
+  - type: markdown
+    attributes: { value: "Please leave out real names, phone numbers and photos of a real building." }
