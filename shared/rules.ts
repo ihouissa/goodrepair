@@ -103,6 +103,14 @@ export const CERT_KINDS = { certificate: 'Certificate', contract: 'Service contr
 export const INSPECTION_KINDS = { routine: 'Routine', in: 'Start of tenancy', out: 'End of tenancy', followup: 'Check of agreed work', handover: 'Handover', condition: 'Condition survey', other: 'Other' } as const
 export type Action = keyof typeof ACTIONS
 
+// ---- Backup ----
+export const BACKUP_DAYS = [7, 30, 0] as const
+/** What to say when the last backup is too old, or null. `first` is the day the app was first used; `every` 0 means: do not remind. */
+export function backupDue(last: string | null, first: string, every: number, today: string): string | null {
+  const n = daysBetween(last ?? first, today); if (!every || n < every) return null
+  return last ? `The last backup was ${inWords(last, today)}` : 'Nobody has made a backup yet'
+}
+
 // ---- What needs attention ----
 export type Alert = { key: string; tone: 'late' | 'soon'; property_id: string; title: string; text: string; to: string; rank: number }
 type Dated = { id: string; property_id: string }

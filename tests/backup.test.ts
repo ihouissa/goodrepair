@@ -1,6 +1,7 @@
 import test, { after, before } from 'node:test'
 import assert from 'node:assert/strict'
 import { cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { get as httpGet } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
@@ -36,6 +37,24 @@ test('damaged, cut, changed, newer, and foreign files are refused, and nothing c
   assert.equal(name(), was); assert.deepEqual(readdirSync(join(s.dir, 'restore')), []); assert.deepEqual(readdirSync(join(s.dir, 'tmp')), [])
 })
 test('only full rights: not an inspector, not a stranger', async () => { const o = await s.person('Omar', [a.property]), c = s.client(); for (const x of [o, c]) { assert.ok([401, 403].includes((await x('POST', '/api/backup', {})).status)); assert.ok([401, 403].includes((await x('POST', '/api/restore/go', { id: 'x', yes: 'RESTORE' })).status)); assert.ok([401, 403].includes((await look(Buffer.from('x'), '', s, x.cookie())).status)) } })
+test('the reminder: only a complete backup counts, only full rights see it, and a restore brings its own date', async () => {
+  const x = await start(); try {
+    const p = await x.place('Reminded'), f = (await x.boss.upload({ owner_type: 'item', owner_id: p.item, kind: 'photo' }, await photo())).body.id, omar = await x.person('Omar', [p.property])
+    const ago = (n: number) => new Date(Date.now() - n * 864e5).toISOString(), state = async () => (await x.boss('GET', '/api/backup')).body, said = async (c = x.boss) => (await c('GET', '/api/today')).body.alerts.find((a: { key: string }) => a.key === 'backup')
+    assert.deepEqual(await state(), { last: null, remind: 7 }); assert.equal(await said(), undefined, 'not on the first day')
+    x.db.run('UPDATE users SET created_at = ?', ago(9)); assert.match((await said()).text, /Nobody has made a backup yet/); assert.equal((await said()).to, '/settings/export'); assert.ok((await said()).rank <= 3, 'not hidden behind "Show all" on a busy day'); assert.equal(await said(omar), undefined)
+    await x.boss('POST', '/api/people', { name: 'Nora', email: 'nora@example.test', role: 'manager', password: PASS, money: false }); const nora = x.client(); await nora('POST', '/api/signin', { email: 'nora@example.test', password: PASS }); assert.equal(await said(nora), undefined, 'a manager without amounts cannot make a backup')
+    for (const c of [omar, nora]) { assert.equal((await c('GET', '/api/backup')).status, 403); assert.equal((await c('POST', '/api/backup/remind', { days: 0 })).status, 403) }
+
+    // A download that stops half way. The file is larger than what the network keeps on the way
+    const place = join(x.dir, 'files', `${f}.jpg`), small = readFileSync(place); writeFileSync(place, Buffer.alloc(60e6, 'half')); const { path } = (await x.boss('POST', '/api/backup', { password: null })).body
+    await new Promise<void>(ok => { httpGet(x.base + path, { headers: { cookie: x.boss.cookie() } }, r => r.once('data', () => { r.destroy(); ok() })) }); await new Promise(r => setTimeout(r, 500)); assert.equal((await state()).last, null); writeFileSync(place, small)
+
+    const b = await take(null, x), made = (await state()).last; assert.ok(Date.now() - Date.parse(made) < 60_000); assert.equal(await said(), undefined)
+    x.db.setSetting('backup_at', ago(40)); assert.match((await said()).text, /The last backup was 40 days ago/); assert.equal((await x.boss('POST', '/api/backup/remind', { days: 3 })).status, 400); await x.boss('POST', '/api/backup/remind', { days: 0 }); assert.equal(await said(), undefined); await x.boss('POST', '/api/backup/remind', { days: 30 }); assert.ok(await said())
+    const l = (await look(b, '', x, x.boss.cookie())).body; assert.equal((await x.boss('POST', '/api/restore/go', { id: l.id, yes: 'RESTORE' })).status, 200); await x.boss('POST', '/api/signin', { email: 'boss@example.test', password: PASS }); assert.equal((await state()).last, l.made)
+  } finally { await x.stop() }
+})
 test('the lock: parts cannot be cut off, also at the edge of a part', async () => { const d = Buffer.alloc(200_000, 7), x = await buffer(Readable.from([d]).pipe(shut('p'))); assert.deepEqual(await buffer(Readable.from([x]).pipe(unshut('p'))), d); await assert.rejects(buffer(Readable.from([x.subarray(0, 24 + 65552)]).pipe(unshut('p')))); await assert.rejects(buffer(Readable.from([x.subarray(0, 24)]).pipe(unshut('p')))) })
 test('data of a newer app does not open', () => { const d = mkdtempSync(join(tmpdir(), 'pa-n-')), x = new DatabaseSync(join(d, 'data.sqlite')); x.exec(`PRAGMA user_version = ${SCHEMA + 1}`); x.close(); return import('../server/db.ts').then(({ openDb }) => { assert.throws(() => openDb(d), /newer version/); rmSync(d, { recursive: true, force: true }) }) })
 void writeFileSync

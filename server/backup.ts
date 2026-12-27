@@ -43,6 +43,9 @@ export async function makeBackup(db: Db, dir: string, app: string, password: str
   const src = zip.outputStream as Readable, done = () => rmSync(tmp, { force: true }); if (!password) { src.on('close', done); src.on('end', done); return src } const t = shut(password); src.on('error', e => t.destroy(e)); t.on('close', done); return src.pipe(t)
 }
 
+/** When the last backup was made, and after how many days the app reminds. */
+export const lastBackup = (db: Db) => ({ last: (db.setting('backup_at') ?? null) as string | null, remind: (db.setting('backup_remind') ?? 7) as number })
+
 /** Free space on the disk, less one GB that always stays free. */
 export const roomFor = (dir: string) => { const s = statfsSync(dir); return Math.max(0, s.bavail * s.bsize - 1e9) }
 const parts = (d: { all: (q: string) => { sql?: string }[] }) => d.all("SELECT sql FROM sqlite_master WHERE type IN ('trigger', 'view')").map(x => x.sql!)
@@ -82,12 +85,13 @@ export async function lookAt(dir: string, from: Readable & { truncated?: boolean
 }
 const PARTS = ['data.sqlite', 'data.sqlite-wal', 'data.sqlite-shm', 'files', 'small', 'secret.key']
 /** The swap. What was here before goes to old-<date>. If a step fails, everything goes back. */
-export function swapIn(db: Db, dir: string, id: string): { kept: string } {
+export function swapIn(db: Db, dir: string, id: string): { kept: string; made: string } {
   const from = join(dir, 'restore', id); if (!/^[0-9a-f]{24}$/.test(id) || !existsSync(join(from, 'ready.json'))) throw new Fault(404, 'Choose the backup again.')
+  const { made } = JSON.parse(readFileSync(join(from, 'ready.json'), 'utf8')) as Look
   const kept = join(dir, `old-${stamp()}`), moved: string[] = []; mkdirSync(kept, { mode: 0o700 }); db.close()
   try {
     for (const p of PARTS) if (existsSync(join(dir, p)) && !(p === 'secret.key' && !existsSync(join(from, p)))) { renameSync(join(dir, p), join(kept, p)); moved.push(p) }
-    for (const p of ['data.sqlite', 'files', 'secret.key']) if (existsSync(join(from, p))) renameSync(join(from, p), join(dir, p)); mkdirSync(join(dir, 'small'), { recursive: true, mode: 0o700 }); db.reopen(); rmSync(from, { recursive: true, force: true }); return { kept }
+    for (const p of ['data.sqlite', 'files', 'secret.key']) if (existsSync(join(from, p))) renameSync(join(from, p), join(dir, p)); mkdirSync(join(dir, 'small'), { recursive: true, mode: 0o700 }); db.reopen(); rmSync(from, { recursive: true, force: true }); return { kept, made }
   } catch (e) { try { db.close() } catch { /* it was not open */ } for (const p of moved) { rmSync(join(dir, p), { recursive: true, force: true }); renameSync(join(kept, p), join(dir, p)) } db.reopen(); throw e }
 }
 /** Backups that somebody looked at but did not use. */

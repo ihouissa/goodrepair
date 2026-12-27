@@ -1,10 +1,15 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { addMonths, attention, change, daysBetween, inWords, isDate, lookAhead, money, nextDue, plainMoney, readMoney, STANDARD, todayIn, when, type Repeat } from '../shared/rules.ts'
+import { addMonths, attention, backupDue, change, daysBetween, inWords, isDate, lookAhead, money, nextDue, plainMoney, readMoney, STANDARD, todayIn, when, type Repeat } from '../shared/rules.ts'
 import { readCsv, readProperties, writeCsv } from '../shared/csv.ts'
 import { nameRooms } from '../shared/roomnames.ts'
 import { area, crosses, findRooms, findRoomsAnyScale, inside, middle, holes, nearWall, onWall, scaleFrom, shapeFault, type Point } from '../shared/geometry.ts'
 
+test('backup: a reminder after the chosen days, not one day before, and never when it is off', () => {
+  const due = (last: string | null, every: number) => backupDue(last, '2026-12-01', every, '2026-12-27')
+  assert.equal(due('2026-12-21', 7), null); assert.equal(due('2026-12-20', 7), 'The last backup was 7 days ago'); assert.equal(due('2026-12-20', 30), null); assert.equal(due('2026-01-01', 0), null)
+  assert.equal(due(null, 7), 'Nobody has made a backup yet'); assert.equal(due(null, 30), null, 'a new copy gets time first')
+})
 test('dates: real days only', () => { assert.ok(isDate('2028-02-29')); for (const x of ['2027-02-29', '2026-13-01', '26-1-1', '', null, '2026-04-31']) assert.ok(!isDate(x)) })
 test('dates: a month from the 31st stays inside the month', () => { assert.equal(addMonths('2027-01-31', 1), '2027-02-28'); assert.equal(addMonths('2028-01-31', 1), '2028-02-29'); assert.equal(addMonths('2026-12-31', 2), '2027-02-28'); assert.equal(addMonths('2028-02-29', 12), '2029-02-28') })
 test('dates: today depends on the time zone', () => { const at = new Date('2026-12-26T21:00:00Z'); assert.equal(todayIn('Asia/Dubai', at), '2026-12-27'); assert.equal(todayIn('Europe/London', at), '2026-12-26') })
