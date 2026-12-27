@@ -9,6 +9,7 @@ This app uses the shared look of All Hands Build, in `src/family`: small, thin, 
 - **The name** is text from `shared/app.ts`, not a picture, because it is not final. So `Frame` in `src/parts.tsx` replaces the pack's `Shell`.
 - **Plan paper stays white** in dark mode: plans are drawn for white paper.
 - **On site:** one room on one screen; grades are 64 px high; the way to the next room is always at the bottom.
+- `TimeChart` in `src/parts.tsx` replaces the pack's `ColumnChart`. On a narrow screen the pack's chart hides the last column, and that is the present month. This one changes to one line for each month.
 - `LongText` in `src/parts.tsx` replaces the pack's `TextArea`, which does not report a change of its text.
 
 ## Raw values

@@ -1,5 +1,5 @@
 // Parts of this app, made from the family pack.
-import { createContext, useContext, useEffect, useRef, useState, type ComponentProps, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useRef, useState, type ComponentProps, type CSSProperties, type ReactNode } from 'react'
 import { Link, NavLink, useLocation, useNavigate } from 'react-router'
 import { Building2, Camera, Ellipsis, HandCoins, KeyRound, Mail as MailIcon, Sun, Users, ClipboardCheck, CloudOff, Download, FileText, ImagePlus, Settings as Cog, TrendingUp, Trash2, TrendingDown, Minus, Upload, Wrench, type LucideIcon } from 'lucide-react'
 import { Button, Checkbox, cx, Dialog, Empty, Field, IconButton, Input, List, Loading, Num, Option, Select, State, Tag, useToast, type RowData, type Tone } from './family'
@@ -54,6 +54,13 @@ export function GradeChart({ rows }: { rows: { grade: number; at: string; name: 
     <polyline points={p.map(r => `${x(r.at)},${y(r.grade)}`).join(' ')} />{p.map((r, i) => <g key={i}><circle cx={x(r.at)} cy={y(r.grade)} r="6" data-g={r.grade}><title>{`${r.name}: ${r.grade} ${gradeWord(r.grade)}`}</title></circle>{(i === 0 || i === p.length - 1) && <text x={x(r.at)} y={H - 6} textAnchor={i ? 'end' : 'start'}>{day(r.at, settings.zone)}</text>}</g>)}</svg></figure>
 }
 
+/** Months or years. Wide: columns. Narrow, or more than 12: one line for each, so the last one is never cut off. */
+export function TimeChart({ rows, format, label, height = 120 }: { rows: { name: string; value: number; now?: boolean }[]; format: (n: number) => ReactNode; label: string; height?: number }) {
+  const max = Math.max(...rows.map(r => r.value)) || 1
+  return <div className="pa-time" data-long={rows.length > 12 || undefined}><figure aria-label={label} style={{ '--tall': `${height}px` } as CSSProperties}>{rows.map(r => <div key={r.name} data-now={r.now || undefined} style={{ '--share': r.value / max } as CSSProperties}><span>{r.name}</span><i /><span>{format(r.value)}</span></div>)}</figure></div>
+}
+/** Short money for a chart: 990, 12.3K, 123K. Never more than three digits. */
+export const shortMoney = (n: number, unit: number) => new Intl.NumberFormat('en', { notation: 'compact', maximumSignificantDigits: 3 }).format(n / unit)
 /** Many lines. The pack's TextArea does not say when the text changes. */
 export const LongText = (p: ComponentProps<typeof Input>) => <Input render={<textarea />} {...p} />
 
