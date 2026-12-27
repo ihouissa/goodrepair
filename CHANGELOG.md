@@ -3,6 +3,10 @@
 ## 0.1.0, not released yet
 New: the first page reminds a manager with full rights when the last backup is a week old, or a month if you choose that. Settings shows the date of the last backup.
 
+Fixed: on a phone, the charts of the last 12 months and of the coming years hid the last column. Now each month or year has its own line there.
+
+Fixed: a task that you tick stays on the first page until the end of your day. In New Zealand it disappeared at once before 1 pm.
+
 Fixed: after a restore, the message that says where the old data is could disappear before you read it.
 
 First version: properties, buildings, floors, rooms and items; plans from PDF or picture; a simple 3D model; inspections that work without signal; reports; problems, jobs, repeating work and certificates; looking ahead; export. For rental houses in New Zealand: a house from a few numbers, tenancy, notice and visit times, Healthy Homes, smoke alarms, start and end of tenancy. For the office: today, rent and bank lines, letters, bond, owners and statements, letting, tasks, and private pages for tenants and owners.

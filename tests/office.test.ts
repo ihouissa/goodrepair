@@ -42,3 +42,8 @@ test('the day has the addresses of the visits, and only of the visits', async ()
   const p = await id('/api/properties', { name: 'Route House', address: '1 Route Road', city: 'Testville', country: 'New Zealand', type: 'house' }), l = await id('/api/listings', { property_id: p, rent: 1 }); await id(`/api/listings/${l}/viewings`, { at: `${addDays(today, 2)}T10:00` }); await id('/api/jobs', { property_id: p, title: 'Route job', due_date: addDays(today, 2) })
   const e = (await get('/api/today')).events; assert.equal(e.find((x: { to: string }) => x.to === `/letting/${l}`).place, '1 Route Road, Testville, New Zealand'); assert.equal(e.find((x: { what: string }) => x.what === 'Route job').place, undefined)
 })
+test('a ticked task stays until the end of the local day, not the day in UTC', async () => {
+  const early = await id('/api/tasks', { title: 'Ticked just after midnight' }), before = await id('/api/tasks', { title: 'Ticked just before midnight' }), eve = addDays(today, -1)
+  s.db.update('tasks', early, { done_at: `${eve}T20:01:00.000Z` }); s.db.update('tasks', before, { done_at: `${eve}T19:59:00.000Z` })
+  const ids = (await get('/api/today')).tasks.map((t: { id: string }) => t.id); assert.ok(ids.includes(early)); assert.ok(!ids.includes(before))
+})
