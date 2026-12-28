@@ -122,6 +122,13 @@ export function matchLine(l: BankLine, all: Candidate[]): Match {
   if (exact.length === 1) return { id: exact[0].id, sure: 'yes', why: 'The name and the amount are the same' }; if (name.length === 1) return { id: name[0].id, sure: 'maybe', why: 'The name is the same, the amount is not' }
   const same = all.filter(c => c.amounts.includes(l.amount)); return same.length === 1 ? { id: same[0].id, sure: 'maybe', why: 'Only the amount is the same' } : { id: null, sure: 'no', why: 'Nobody fits' }
 }
+/** A payment that a person wrote down by hand, before the bank file came. */
+export type ByHand = { id: string; tenancy_id: string; amount: number; date: string }
+/** The bank lines that are the same money as a payment by hand: same tenancy, same amount, at most 3 days apart, so that the rent of one week is never taken for the next. Each payment is used one time, the nearest day first. */
+export function sameMoney(lines: { key: string; tenancy_id: string; amount: number; date: string }[], hand: ByHand[]): Map<string, ByHand> {
+  const out = new Map<string, ByHand>(), used = new Set<string>(), pairs = lines.flatMap(l => hand.filter(h => h.tenancy_id === l.tenancy_id && h.amount === l.amount).map(h => ({ l, h, far: Math.abs(daysBetween(h.date, l.date)) }))).filter(p => p.far <= 3).sort((a, b) => a.far - b.far)
+  for (const { l, h } of pairs) if (!out.has(l.key) && !used.has(h.id)) { out.set(l.key, h); used.add(h.id) } return out
+}
 
 // ---- Money of an owner ----
 export const MONEY_KINDS = { rent: 'Rent', other_in: 'Other income', owner_in: 'Paid in by the owner', bill: 'Bill', fee: 'Management fee', payout: 'Paid to the owner' } as const

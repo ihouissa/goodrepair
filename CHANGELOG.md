@@ -7,6 +7,8 @@ Changed: a cost above the limit of the owner is asked by itself, and the work wa
 
 New: the first page reminds a manager with full rights when the last backup is a week old, or a month if you choose that. Settings shows the date of the last backup.
 
+Fixed: a rent payment that you wrote down by hand was counted a second time when the same payment came in the file of the bank. Now the app sees that it is the same money, and says so at the line.
+
 Fixed: on a phone, the charts of the last 12 months and of the coming years hid the last column. Now each month or year has its own line there.
 
 Fixed: a task that you tick stays on the first page until the end of your day. In New Zealand it disappeared at once before 1 pm.
