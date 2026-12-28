@@ -99,6 +99,25 @@ ALTER TABLE floors ADD COLUMN roof TEXT NOT NULL DEFAULT '';
 ALTER TABLE rooms ADD COLUMN parts TEXT NOT NULL DEFAULT '{}';
 ALTER TABLE files ADD COLUMN note TEXT NOT NULL DEFAULT '';
 ${['quotes', 'meters', 'readings', 'charges', 'pets', 'keys', 'key_moves'].map(t => `CREATE INDEX ${t}_property ON ${t} (property_id);`).join(' ')}
+`, `
+CREATE TABLE users_new (id TEXT PRIMARY KEY, email TEXT NOT NULL UNIQUE COLLATE NOCASE, name TEXT NOT NULL, role TEXT NOT NULL CHECK (role IN ('manager','inspector','outside')), pass TEXT NOT NULL, active INTEGER NOT NULL DEFAULT 1, created_at TEXT NOT NULL, every INTEGER NOT NULL DEFAULT 1, money INTEGER NOT NULL DEFAULT 1, second TEXT, second_last INTEGER NOT NULL DEFAULT 0, recovery TEXT NOT NULL DEFAULT '[]', summary INTEGER, summary_on TEXT);
+INSERT INTO users_new (id, email, name, role, pass, active, created_at, every, money, second, second_last, recovery, summary, summary_on) SELECT id, email, name, role, pass, active, created_at, every, money, second, second_last, recovery, summary, summary_on FROM users;
+DROP TABLE users; ALTER TABLE users_new RENAME TO users;
+CREATE TABLE parts (id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, kind TEXT NOT NULL CHECK (kind IN ('tenant','owner','contractor','worker')), ref_id TEXT NOT NULL DEFAULT '', created_by TEXT, created_at TEXT NOT NULL, UNIQUE (user_id, kind, ref_id));
+CREATE TABLE invites (id TEXT PRIMARY KEY, kind TEXT NOT NULL CHECK (kind IN ('tenant','owner','contractor','worker')), ref_id TEXT NOT NULL DEFAULT '', name TEXT NOT NULL, email TEXT NOT NULL COLLATE NOCASE, digest TEXT NOT NULL UNIQUE, ends_on TEXT NOT NULL, created_by TEXT, created_at TEXT NOT NULL);
+CREATE TABLE notes (id TEXT PRIMARY KEY, root TEXT NOT NULL, property_id TEXT NOT NULL REFERENCES properties(id), by_kind TEXT NOT NULL CHECK (by_kind IN ('office','tenant','owner','work')), by_ref TEXT NOT NULL, text TEXT NOT NULL, at TEXT NOT NULL);
+CREATE INDEX notes_root ON notes (root); CREATE INDEX notes_property ON notes (property_id);
+CREATE TABLE note_to (note_id TEXT NOT NULL REFERENCES notes(id) ON DELETE CASCADE, kind TEXT NOT NULL CHECK (kind IN ('tenant','owner','work')), ref TEXT NOT NULL, PRIMARY KEY (note_id, kind, ref));
+CREATE TABLE note_reads (root TEXT NOT NULL, kind TEXT NOT NULL, ref TEXT NOT NULL, at TEXT NOT NULL, PRIMARY KEY (root, kind, ref));
+ALTER TABLE jobs ADD COLUMN accepted_at TEXT;
+ALTER TABLE jobs ADD COLUMN visit_at TEXT;
+ALTER TABLE jobs ADD COLUMN finished_at TEXT;
+ALTER TABLE jobs ADD COLUMN finished_text TEXT NOT NULL DEFAULT '';
+ALTER TABLE jobs ADD COLUMN fixed TEXT NOT NULL DEFAULT '';
+ALTER TABLE jobs ADD COLUMN access TEXT NOT NULL DEFAULT '';
+ALTER TABLE jobs ADD COLUMN approval_by TEXT;
+UPDATE jobs SET approval_by = (SELECT owner_id FROM properties p WHERE p.id = jobs.property_id) WHERE approval <> '';
+UPDATE jobs SET accepted_at = (SELECT ifnull(given_at, q.created_at) FROM quotes q WHERE q.job_id = jobs.id AND q.state = 'chosen'), finished_at = (SELECT bill_at FROM quotes q WHERE q.job_id = jobs.id AND q.state = 'chosen'), finished_text = ifnull((SELECT done_text FROM quotes q WHERE q.job_id = jobs.id AND q.state = 'chosen'), '');
 `]
 export const SCHEMA = STEPS.length
 
@@ -111,8 +130,10 @@ export function openDb(dir: string) {
   d.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 4000; PRAGMA synchronous = NORMAL')
   const at = (d.prepare('PRAGMA user_version').get() as Row).user_version as number
   if (at > STEPS.length) { d.close(); throw new Error('This data was made by a newer version of the app. Update the app.') }
-  for (let i = at; i < STEPS.length; i++) { d.exec('BEGIN'); try { d.exec(STEPS[i]); d.exec(`PRAGMA user_version = ${i + 1}`); d.exec('COMMIT') } catch (e) { d.exec('ROLLBACK'); throw e } }
-  return d }
+  // A step can build a table again. With the checks on, that would delete every line that points to it
+  if (at < STEPS.length) d.exec('PRAGMA foreign_keys = OFF')
+  for (let i = at; i < STEPS.length; i++) { d.exec('BEGIN'); try { d.exec(STEPS[i]); if (d.prepare('PRAGMA foreign_key_check').all().length) throw new Error('The update would lose a link between two records. Nothing was changed.'); d.exec(`PRAGMA user_version = ${i + 1}`); d.exec('COMMIT') } catch (e) { d.exec('ROLLBACK'); throw e } }
+  d.exec('PRAGMA foreign_keys = ON'); return d }
   let d = start(); const made = new Map<string, ReturnType<typeof d.prepare>>()
   const st = (sql: string) => { let s = made.get(sql); if (!s) made.set(sql, s = d.prepare(sql)); return s }
   const v = (x: unknown): SQLInputValue => x === undefined ? null : typeof x === 'boolean' ? Number(x) : x !== null && typeof x === 'object' ? JSON.stringify(x) : x as SQLInputValue

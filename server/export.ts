@@ -5,7 +5,7 @@ import type { Db, Row } from './db.ts'
 import type { Store } from './files.ts'
 
 /** Users without passwords. Sessions are never exported. */
-export const TABLES = ['properties', 'buildings', 'floors', 'rooms', 'items', 'inspections', 'entries', 'problems', 'jobs', 'schedules', 'certificates', 'tenancies', 'healthy', 'rents', 'money', 'letters', 'listings', 'viewings', 'applicants', 'messages', 'quotes', 'meters', 'readings', 'charges', 'plans', 'pets', 'keys', 'key_moves', 'files', 'contractors', 'templates', 'owners', 'statements', 'invoices', 'tasks', 'log']
+export const TABLES = ['properties', 'buildings', 'floors', 'rooms', 'items', 'inspections', 'entries', 'problems', 'jobs', 'schedules', 'certificates', 'tenancies', 'healthy', 'rents', 'money', 'letters', 'listings', 'viewings', 'applicants', 'messages', 'quotes', 'meters', 'readings', 'charges', 'plans', 'pets', 'keys', 'key_moves', 'files', 'contractors', 'templates', 'owners', 'statements', 'invoices', 'tasks', 'notes', 'log']
 /** Not part of one property: an export of one property has no other owners, statements or tasks. */
 const COMMON = ['contractors', 'templates'], ALL_ONLY = ['owners', 'statements', 'invoices']
 
@@ -17,7 +17,7 @@ export function exportZip(db: Db, store: Store, settings: object, property?: str
     data[t] = rows; const head = db.all(`SELECT name FROM pragma_table_info('${t}')`).map(c => c.name)
     zip.addBuffer(Buffer.from(writeCsv(head, rows.map(r => head.map(h => r[h])))), `csv/${t}.csv`)
   }
-  const people = db.all('SELECT id, name, email, role, active FROM users')
+  const people = db.all(`SELECT id, name, email, role, active FROM users${property ? " WHERE role <> 'outside'" : ''}`)
   zip.addBuffer(Buffer.from(writeCsv(['id', 'name', 'email', 'role', 'active'], people.map(p => [p.id, p.name, p.email, p.role, p.active]))), 'csv/people.csv')
   zip.addBuffer(Buffer.from(JSON.stringify({ made: new Date().toISOString(), settings, people, ...data }, null, 1)), 'everything.json')
   zip.addBuffer(Buffer.from('Every table is in csv/ (opens in Excel) and in everything.json.\nThe files are in files/. The name of each one starts with its id in csv/files.csv.\nAmounts are whole numbers in the smallest unit of the currency (see "settings" in everything.json).\nA grade of 1 is the best and 5 is the worst.\nPasswords are not in this export.\n'), 'READ-ME.txt')

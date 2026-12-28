@@ -1,14 +1,27 @@
 // Parts of this app, made from the family pack.
 import { createContext, useContext, useEffect, useRef, useState, type ComponentProps, type CSSProperties, type ReactNode } from 'react'
 import { Link, NavLink, useLocation, useNavigate } from 'react-router'
-import { Building2, Camera, Ellipsis, HandCoins, KeyRound, Mail as MailIcon, Sun, Users, ClipboardCheck, CloudOff, Download, FileText, ImagePlus, Settings as Cog, TrendingUp, Trash2, TrendingDown, Minus, Upload, Wrench, type LucideIcon } from 'lucide-react'
+import { ArrowLeft, Building2, Camera, Ellipsis, HandCoins, KeyRound, Mail as MailIcon, Sun, Users, ClipboardCheck, CloudOff, Download, FileText, ImagePlus, Settings as Cog, TrendingUp, Trash2, TrendingDown, Minus, Upload, Wrench, type LucideIcon } from 'lucide-react'
 import { Button, Checkbox, cx, Dialog, Empty, Field, IconButton, Input, List, Loading, Num, Option, Select, State, Tag, useToast, type RowData, type Tone } from './family'
 import { APP } from '../shared/app.ts'
 import { ACTIONS, change, GRADES, gradeWord, inWords, JOB_STATES, money, plainMoney, readMoney, todayIn, when, type Action } from '../shared/rules.ts'
-import { del, fileUrl, refresh, upload, useOld, type ApiError } from './lib/api'
+import { del, fileUrl, http, refresh, upload, useOld, type ApiError } from './lib/api'
 import { useSession } from './lib/session'
-import { shrink, useOnline, useWaiting } from './lib/offline'
+import { clean, shrink, useOnline, useWaiting } from './lib/offline'
 import type { FileRow, Job, Problem } from './lib/types'
+
+// ---- The frame for people outside the office: the same look, with only their own pages ----
+export function Shell({ nav, back, children }: { nav: [string, string, LucideIcon, RegExp][]; back?: string; children: ReactNode }) {
+  const at = useLocation().pathname, { user } = useSession(), on = useOnline()
+  return <div className="fam-shell"><nav className="fam-side" aria-label="Main"><Link to="/my" className="fam-logo pa-logo" aria-label={APP.name}><img className="on-light" src="/symbol.svg" alt="" /><img className="on-dark" src="/symbol-dark.svg" alt="" /><span>{APP.name}</span></Link>{nav.map(([to, label, I, here]) => <Link key={to} to={to} className="fam-nav" aria-current={here.test(at) ? 'page' : undefined}><I className="fam-icon" aria-hidden />{label}</Link>)}{back && <Link to="/" className="fam-nav"><ArrowLeft className="fam-icon" aria-hidden />{back}</Link>}<div className="fam-side-foot"><div>{user.name}</div></div></nav>
+    <main className="fam-main"><div className="fam-page"><TestPeople />{!on && <p className="pa-offline" role="status"><CloudOff className="fam-icon" aria-hidden />No signal. What you write is sent only when you are back.</p>}{children}</div></main></div>
+}
+/** Only on a test copy, and only when the server allows it: be another person with one press. */
+export function TestPeople() {
+  const { testPeople, user } = useSession(), [error, setError] = useState(''); if (!testPeople?.length) return null
+  const as = async (id: string) => { try { await http('POST', '/api/test-signin', { id }); await clean(user.id); localStorage.removeItem('me'); location.assign('/') } catch (e) { setError((e as Error).message) } }
+  return <div className="pa-test pa-noprint"><label><span>Test copy. You are</span><select value={user.id} onChange={e => void as(e.target.value)}>{testPeople.map(p => <option key={p.id} value={p.id}>{p.name}, {p.role}</option>)}</select></label>{error && <span role="alert">{error}</span>}</div>
+}
 
 // ---- The frame. The pack's Shell shows the logo as a picture with letters; the name of this app is not final, so here it is text from shared/app.ts ----
 export function Frame({ full, children }: { full?: boolean; children: ReactNode }) {
@@ -17,7 +30,7 @@ export function Frame({ full, children }: { full?: boolean; children: ReactNode 
   return <div className="fam-shell" data-rail={full || undefined}><nav className="fam-side" aria-label="Main"><Link to="/" className="fam-logo pa-logo" aria-label={APP.name}><img className="on-light" src="/symbol.svg" alt="" /><img className="on-dark" src="/symbol-dark.svg" alt="" />{!full && <span>{APP.name}</span>}</Link>
     {nav.map(([to, label, I, here], n) => <Link key={to} to={to} className="fam-nav" data-wide={(nav.length > 5 && n > 3) || undefined} aria-current={here.test(at) ? 'page' : undefined}><I className="fam-icon" aria-hidden />{label}{to === '/inspections' && w.waiting + w.failed.length > 0 && <Tag tone="new"><Num>{w.waiting + w.failed.length}</Num></Tag>}</Link>)}{nav.length > 5 && <Link to="/more" className="fam-nav pa-more" aria-current={more || at === '/more' ? 'page' : undefined}><Ellipsis className="fam-icon" aria-hidden />More</Link>}
     <div className="fam-side-foot">{!on && <State tone="soon">No signal</State>}<div>{user.name}</div></div></nav>
-    <main className="fam-main" data-full={full || undefined}>{full ? children : <div className="fam-page">{(!on || old) && <p className="pa-offline" role="status"><CloudOff className="fam-icon" aria-hidden />{on ? 'No connection to the server.' : 'No signal.'}{old ? ` You see what this device saved on ${new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).format(new Date(old))}. Inspections work; other changes wait until you are back.` : ' Inspections still work.'}</p>}{children}</div>}</main></div>
+    <main className="fam-main" data-full={full || undefined}>{full ? children : <div className="fam-page"><TestPeople />{(!on || old) && <p className="pa-offline" role="status"><CloudOff className="fam-icon" aria-hidden />{on ? 'No connection to the server.' : 'No signal.'}{old ? ` You see what this device saved on ${new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).format(new Date(old))}. Inspections work; other changes wait until you are back.` : ' Inspections still work.'}</p>}{children}</div>}</main></div>
 }
 export const Back = ({ to, children }: { to: string; children: ReactNode }) => <Link to={to} className="pa-back">‹ {children}</Link>
 export function LinkTabs({ label, items }: { label: string; items: { to: string; label: string; end?: boolean }[] }) {

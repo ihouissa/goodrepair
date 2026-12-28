@@ -38,7 +38,7 @@ We use the Tailscale way every day. The Caddy lines follow its documentation; we
 - With a password the file is encrypted (AES-256), and the settings for email and the second step are in it. **Without the password nobody can open it, also not we.**
 - Without a password the file is open, and those two are left out.
 - **Restore** first looks at the file and says what is in it. Then you write RESTORE. The old data stays in a folder `old-…` next to the new data. Delete that folder yourself when you do not need it.
-- After a restore everybody signs in again. Private links and people that you stopped after the backup stay stopped, if you restore into the same copy. On a new computer, look at **Settings > Links**.
+- After a restore everybody signs in again. Private links and people that you stopped after the backup stay stopped, if you restore into the same copy. On a new computer, look at **Settings > Access**.
 
 The app does not make a backup by itself, but it reminds you. When the last backup is a week old, managers with full rights see it on **Today** and in the morning email. Under **Settings > Backup and export** you see the date of the last backup, and you can choose a month, or no reminder. Only a download that is complete counts. A copy that you make in another way does not count.
 

@@ -4,6 +4,8 @@ import { randomUUID } from 'node:crypto'
 import type { Db, Row } from './db.ts'
 import type { Box } from './second.ts'
 
+/** The code in a private link or an invitation opens a page. It has no place in the record of messages. */
+export const noKeys = (s: string) => s.replace(/(\/(?:join#|[tocl]\/))[\w-]{32}(?![\w-])/g, '$1…')
 export type MailSetup = { host: string; port: number; secure: boolean; user: string; pass: string; from: string; name: string }
 export function makeMail(db: Db, box: Box) {
   const setup = (): (MailSetup & { ready: boolean }) | null => { const m = db.setting('mail') as MailSetup | undefined; return m ? { ...m, pass: box.open(m.pass) ?? '', ready: !m.user || !!box.open(m.pass) } : null }
@@ -15,7 +17,7 @@ export function makeMail(db: Db, box: Box) {
     if (busy || !setup()?.ready) return; busy = true
     try { for (;;) {
       const x = db.one("SELECT * FROM messages WHERE state = 'waiting' AND (next_try IS NULL OR next_try <= ?) ORDER BY created_at LIMIT 1", new Date().toISOString()); if (!x) break
-      try { await direct({ name: x.to_name, email: x.to_email }, x.subject, x.body); db.update('messages', x.id, { state: 'sent', sent_at: new Date().toISOString(), error: '' }) }
+      try { await direct({ name: x.to_name, email: x.to_email }, x.subject, x.body); db.update('messages', x.id, { state: 'sent', sent_at: new Date().toISOString(), error: '', body: noKeys(x.body) }) }
       catch (e) { const n = x.tries + 1, code = (e as { responseCode?: number }).responseCode ?? 0, final = (code >= 500 && code < 600) || n >= 5; db.update('messages', x.id, { state: final ? 'failed' : 'waiting', tries: n, next_try: new Date(Date.now() + 60_000 * 5 ** n).toISOString(), error: (e as Error).message.slice(0, 300) }) }
     } } finally { busy = false }
   }

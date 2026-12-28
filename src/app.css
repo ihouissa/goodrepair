@@ -91,3 +91,10 @@
   :root { color-scheme: light } html, .fam { background: #fff !important; color: #18181b !important } .fam-side, .pa-noprint, .fam-toasts, .pa-offline { display: none !important } .fam-shell { display: block !important; padding: 0 !important } .fam-main { padding: 0 !important } .pa-report { margin: 0; max-width: none; font-size: 10pt }
   .fam * { -webkit-print-color-adjust: exact; print-color-adjust: exact } .pa-report :is(.fam-soft, .pa-change) { color: #5d5d67 !important } .pa-reportroom, .pa-reportlist > li, .pa-key > div { break-inside: avoid } .pa-report h2 { break-after: avoid }
 }
+@layer components {
+  .pa-reqrow.pa-reqrow { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; width: 100% } .pa-reqrow > :first-child { flex: 1 1 240px; min-width: 0 } .pa-turn { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 10px 12px; border: 1px solid var(--fam-line); border-radius: var(--fam-radius-control) }
+  .pa-thread { display: grid; gap: 0 } .pa-thread > li { display: grid; gap: 2px; padding: 10px 0; border-bottom: 1px solid var(--fam-line) } .pa-thread .pa-notes { margin: 2px 0 } .pa-readers { border: 0; padding: 0; margin: 0 } .pa-readers legend { font-weight: 600; padding: 0 0 4px }
+  .pa-plain { background: none; border: 0; padding: 0; font: inherit; color: inherit; cursor: pointer }
+  .fam-page > .pa-open { padding: 0; margin-inline: 0; max-width: 760px }
+  .pa-test { margin-bottom: 14px; font-size: var(--fam-text-small); color: var(--fam-soft) } .pa-test label { display: flex; flex-wrap: wrap; align-items: center; gap: 6px } .pa-test select { max-width: 100%; font: inherit; color: var(--fam-ink); background: var(--fam-surface); border: 1px solid var(--fam-line); border-radius: var(--fam-radius-small); padding: 3px 6px }
+}
