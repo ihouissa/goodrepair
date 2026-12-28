@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { addWorkingDays, bondFaults, charges, easter, feeOf, isWorkingDay, lateSteps, ledger, matchLine, monthOf, readBank, received, remedyDate, rentFaults, statement, type MoneyRow } from '../shared/rent.ts'
+import { addWorkingDays, bondFaults, charges, easter, feeOf, isWorkingDay, lateSteps, ledger, matchLine, monthOf, readBank, received, remedyDate, rentFaults, statement, type MoneyRow, sameMoney } from '../shared/rent.ts'
 
 test('working days: the list in the Act', () => {
   assert.equal(easter(2026), '2026-04-05'); assert.equal(easter(2027), '2027-03-28')
@@ -33,6 +33,12 @@ test('bank: other shapes of files, two equal payments, money going out', () => {
   const b = readBank('Created: today\nBank 12\n\nDate,Unique Id,Tran Type,Payee,Memo,Amount\n2026/08/03,1,D/C,SMITH J,rent,600\nx,,,,,\n', 'NZD'); assert.equal(b.lines[0].amount, 60000); assert.equal(b.skipped, 1); assert.throws(() => readBank('a,b\n1,2', 'NZD'))
 })
 test('bank: a suggestion says how sure it is', () => { const c = [{ id: 'a', names: 'Jo Smith', bank_ref: 'RIMU12', amounts: [60000] }, { id: 'b', names: 'Māia Tūī', bank_ref: '', amounts: [55000] }], m = (text: string, amount: number) => { const x = matchLine({ line: 1, date: '', key: '', text, amount }, c); return [x.id, x.sure] }; assert.deepEqual(m('X RIMU12', 1), ['a', 'yes']); assert.deepEqual(m('MAIA T', 55000), ['b', 'yes']); assert.deepEqual(m('J SMITH', 100), ['a', 'maybe']); assert.deepEqual(m('nothing', 55000), ['b', 'maybe']); assert.deepEqual(m('nothing', 1), [null, 'no']) })
+test('bank: a payment by hand and its bank line are the same money, one time', () => {
+  const l = (key: string, date: string, amount = 50000, tenancy_id = 'a') => ({ key, date, amount, tenancy_id }), h = (id: string, date: string) => ({ id, date, amount: 50000, tenancy_id: 'a' }), is = (lines: ReturnType<typeof l>[], hand: ReturnType<typeof h>[]) => [...sameMoney(lines, hand)].map(([k, x]) => `${k}=${x.id}`).sort()
+  assert.deepEqual(is([l('1', '2026-08-31')], [h('x', '2026-08-28')]), ['1=x'], 'paid on Friday, in the bank on Monday'); assert.deepEqual(is([l('1', '2026-09-01')], [h('x', '2026-08-28')]), [], 'too far')
+  assert.deepEqual(is([l('1', '2026-08-28', 50001), l('2', '2026-08-28', 50000, 'b')], [h('x', '2026-08-28')]), [], 'another amount, another tenancy')
+  assert.deepEqual(is([l('1', '2026-08-26'), l('2', '2026-08-28')], [h('x', '2026-08-28')]), ['2=x'], 'the nearest day, and only one time'); assert.deepEqual(is([l('1', '2026-08-28'), l('2', '2026-08-28')], [h('x', '2026-08-28'), h('y', '2026-08-27')]), ['1=x', '2=y'])
+})
 test('owner: fee with tax, and a statement that adds up', () => {
   const row = (kind: MoneyRow['kind'], amount: number, date: string): MoneyRow => ({ kind, amount, date, text: '', property_id: null }), rows = [row('rent', 240000, '2026-07-10'), row('payout', 200000, '2026-07-31'), row('rent', 240001, '2026-08-10'), row('bill', 31050, '2026-08-12'), row('rent', 5, '2026-09-01')], m = monthOf('2026-08-15'); assert.deepEqual(m, { from: '2026-08-01', to: '2026-08-31' })
   const f = feeOf(rows, m.from, m.to, 8.5, 15); assert.deepEqual([f.net, f.tax, f.total], [20400, 3060, 23460]); const s = statement([...rows, row('fee', f.total, m.to)], m.from, m.to); assert.deepEqual([s.before, s.income, s.costs, s.paid, s.after], [40000, 240001, 54510, 0, 225491])
