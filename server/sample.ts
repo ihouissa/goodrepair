@@ -20,6 +20,12 @@ export async function kit(app: FastifyInstance, db: Db, o: { name: string; organ
   const add = async (path: string, body: object): Promise<string> => (await call('manager', 'POST', `/api/${path}`, body)).id
   await call('manager', 'POST', '/api/setup', { ...o, email: SAMPLE.manager, password: SAMPLE.password })
   const boss = db.one('SELECT id FROM users')!.id
+  /** An account outside the office, by the same invitation that a real person gets. A second part is added to the same account. */
+  const account = async (kind: 'tenant' | 'owner' | 'contractor' | 'worker', ref_id: string, name: string, email: string) => {
+    const token = (await call('manager', 'POST', '/api/invites', { kind, ref_id, name, email })).path.split('#')[1] as string, headers: Record<string, string> = {}
+    if (db.one('SELECT 1 FROM users WHERE email = ?', email)) headers.cookie = String((await app.inject({ method: 'POST', url: '/api/signin', payload: { email, password: SAMPLE.password } })).headers['set-cookie']).split(';')[0]
+    const r = await app.inject({ method: 'POST', url: '/api/join', payload: { token, password: SAMPLE.password }, headers }); if (r.statusCode !== 200) throw new Error(`join ${email}: ${r.body}`); return db.one('SELECT id FROM users WHERE email = ?', email)!.id as string
+  }
   const file = async (kind: 'photo' | 'plan', path: string, property: string, owner_type: string, owner_id: string, at = today, phase = '', caption = '') => { const id = randomUUID(), name = path.split('/').at(-1)!, s = await store.save(id, kind, name, createReadStream(join(HERE, path))); db.insert('files', { id, property_id: property, owner_type, owner_id, kind, name, ...s, caption, phase, created_by: boss, created_at: `${at}T08:00:00.000Z` }); return { id, ...s } }
   const building = (property_id: string, name: string, year_built?: number) => add('buildings', { property_id, name, year_built })
   const floor = async (property_id: string, building_id: string, name: string, level: number, height: number, key: string) => {
@@ -40,7 +46,7 @@ export async function kit(app: FastifyInstance, db: Db, o: { name: string; organ
     }
     await call(person, 'POST', `/api/inspections/${i}/finish`, { summary, meter }); const f = db.get('inspections', i)!, report = { ...JSON.parse(f.report), finished_at: stamp }; db.update('inspections', i, { finished_at: stamp, created_at: stamp, report }); return made
   }
-  return { call, add, file, building, floor, rooms, room, item, inspect, today, ago, boss }
+  return { call, account, add, file, building, floor, rooms, room, item, inspect, today, ago, boss }
 }
 
 /** A tower, villas and offices, mostly in the Gulf: SAMPLE=gulf */

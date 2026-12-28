@@ -30,7 +30,8 @@
 **Every day**
 - **Today.** Late rent, reports from tenants, visits, viewings, jobs and dates in one list, with the most important first. Open the visits of a day as one route in Google Maps.
 - **Rent.** Who paid and until when. Read the CSV of your bank; the app suggests who it is, you accept. For late rent it counts the days as the law does and prepares the letters. Payment plans, water and other charges.
-- **Private pages** without an account. The **tenant** reports a problem with photos, sees the rent and the next visit, and asks for a pet. The **owner** sees statements and says "yes" or "no" to a repair. The **contractor** sees the job, sends a price, photos and the bill. People who look for a home choose a viewing and apply.
+- **One portal for four people.** Tenants, owners and maintenance people sign in at the same address, by invitation. The **tenant** reports a problem with photos, follows it and sees the rent. The **owner** says "yes" or "no" to a cost, and sees repairs, reports and statements. **Maintenance** sees the jobs, gives a price, chooses a time and sends photos and the bill. One request goes through all of them, and each sees who must act next. [How it works for each person](docs/portal.md).
+- **Private links** for people who do not want an account, and a page where people who look for a home choose a viewing and apply.
 - **Messages.** Email to one tenant or many, through your own mail server, with a record at each house. A person presses Send.
 - **Owners.** Bills, management fee, a monthly statement that nobody can change later, an invoice with GST, and the year for the accountant.
 - **Letting.** Advert, viewings and applications, up to the new tenancy. It asks for only what the Privacy Commissioner allows at each step, and deletes the others after 30 days.
@@ -50,7 +51,7 @@
 **The office**
 - **Numbers:** days with a tenant, late rent, how long repairs take, cost of each home, in time.
 - **Import** properties, items and tenancies from CSV or Excel. **Export** everything. **Backup and restore** in one file, with a password.
-- **People:** managers with all or some properties, with or without amounts; inspectors. A second step at sign-in.
+- **People:** managers with all or some properties, with or without amounts; inspectors; and tenants, owners and maintenance people with only their own pages. A second step at sign-in.
 - **Arabic,** from right to left. A computer wrote it; please help to [correct it](docs/languages.md).
 
 ## A tour
@@ -63,6 +64,10 @@
   <tr>
     <td valign="top"><img src="docs/pictures/model.png" alt="A house in 3D, coloured by condition"><br><b>3D from the plans.</b> Also for a tower. The colour is the last grade.</td>
     <td valign="top"><img src="docs/pictures/tenancy.png" alt="Rent, letters and bond of a tenancy"><br><b>Rent.</b> What is late, and what you may do now.</td>
+  </tr>
+  <tr>
+    <td valign="top" align="center"><img src="docs/pictures/portal-tenant.png" width="260" alt="The page of a tenant on a phone"><br><b>The tenant</b> follows a request.</td>
+    <td valign="top" align="center"><img src="docs/pictures/portal-work.png" width="260" alt="A job on the phone of a maintenance person"><br><b>Maintenance</b> has the job, the time and the key.</td>
   </tr>
 </table>
 
@@ -88,7 +93,7 @@ Open **http://localhost:4310**. The sample opens without a password. You are Aro
 3. Under **Owners**, press **M. Sample** and close the month. Make the private link and open it in another browser.
 4. Open **Inspections**, then the one at 12 Rimu Lane. Look at **The visit**, press **Start** and grade a room.
 5. Under **Inspections**, open **End of tenancy**. It is compared with the start.
-6. Under **Settings**, press **Sign out** and choose Tom, an inspector. He sees only three houses, and no amounts.
+6. At the top, choose another person. **Kit Specimen** is a tenant: say if the light in the hall is fixed. **Ari Fixit** does maintenance. **M. Sample** is an owner: say yes to the new cylinder. **Tom** is an inspector: he sees only three houses, and no amounts.
 
 A sample with a tower, villas and offices: `npm run demo:gulf`.
 
@@ -112,6 +117,7 @@ New here, or not sure? Ask. Simple questions are welcome, and we follow a short 
 - The government tenancy agreement is not in the app, because it has a copyright. You fill it in and add the PDF.
 - Rent, owners and letting need a connection. The day, houses, jobs and inspections work without one.
 - "Suggest rooms" found 73 of 100 rooms on eight real plans. Old scans are harder, and a person must accept each room.
+- It does not tell people by email that it is their turn. They look at their page, or you write to them.
 - It does not make a backup by itself. It reminds you when the last one is old.
 
 **A grade is what one person saw on one day.** It is not a structural, fire or safety survey. **It is not legal advice.** "Meets the numbers" compares what you typed with numbers from the government site. It does not replace the signed compliance statement, an assessment by a specialist, or your own reading of the rules. The costs are a rough guide, not a reserve fund study.
@@ -122,6 +128,7 @@ New here, or not sure? Ask. Simple questions are welcome, and we follow a short 
 
 ## How to
 
+- [One portal for four people](docs/portal.md)
 - [Do an inspection](docs/inspect.md)
 - [Rental houses in New Zealand](docs/new-zealand.md)
 - [Plans and 3D](docs/plans.md)

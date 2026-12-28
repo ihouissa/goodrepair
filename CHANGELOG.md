@@ -1,6 +1,10 @@
 # Changes
 
 ## 0.1.0, not released yet
+New: one portal for managers, tenants, owners and maintenance people. A manager invites them, and each has a home page of their own. One maintenance request goes from the report of the tenant to the end, with the yes of the owner, a time, photos, "fixed" or "not fixed", and messages that say who can read them. The private links still work.
+
+Changed: a cost above the limit of the owner is asked by itself, and the work waits for the answer. A manager can go on when it is urgent. The page of the owner does not show the name of the tenant in reports any more.
+
 New: the first page reminds a manager with full rights when the last backup is a week old, or a month if you choose that. Settings shows the date of the last backup.
 
 Fixed: on a phone, the charts of the last 12 months and of the coming years hid the last column. Now each month or year has its own line there.

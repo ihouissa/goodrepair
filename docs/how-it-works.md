@@ -27,7 +27,9 @@
 
 **A closed month** of an owner keeps a copy of all lines. After that, no line with a date in that month can be added or removed.
 
-**Private pages** (`/t/…`, `/o/…`, `/c/…`, `/l/…`) have their own requests in `server/portal.ts`. They never use the requests of the managers.
+**The portal.** People outside the office have the role `outside`. This role opens no request of the office. Its rights are lines in the table `parts`: tenant of this tenancy, this owner, this contractor, own maintenance. `server/portal.ts` has one set of rules with two doors: `/api/my/…` for an account, and `/api/open/…` for a private link (`/t/…`, `/o/…`, `/c/…`, `/l/…`).
+
+**A request** is a problem with its job. Its state is not saved: `shared/request.ts` works it out each time from the job, the prices and the answers, so it cannot be wrong. The same file says who must act next. `server/requests.ts` has the messages: each has a list of readers.
 
 **Email** waits in a list in the database and goes out through your own mail server. When the server does not answer, it tries again up to five times.
 

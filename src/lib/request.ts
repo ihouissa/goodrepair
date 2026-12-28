@@ -1,0 +1,13 @@
+// The steps of a request in the words of each person.
+import type { Side, Stage } from '../../shared/request.ts'
+import type { Tone } from '../family'
+type Words = Record<Stage, string>
+const BUSY = 'We are finding somebody to do it'
+export const WORDS: Record<Side, Words> = {
+  office: { new: 'New: make a job, or close it', who: 'Choose who does it', phone: 'Call the contractor, or send the job to their page', price: 'Waiting for prices', prices: 'Choose a price', above: 'Above the limit of the owner: ask first', owner: 'Waiting for the owner', no: 'The owner said no', accept: 'Sent, waiting for a yes', time: 'Accepted, waiting for a time', booked: 'A time is set', doing: 'Work has started', check: 'Done, waiting for the tenant to say it is fixed', unfixed: 'Not fixed: they must come back', fixed: 'The tenant says it is fixed: close it', finished: 'The work is done: look at it and close it', closed: 'Closed', stopped: 'Cancelled' },
+  tenant: { new: 'We got it', who: BUSY, phone: BUSY, price: BUSY, prices: BUSY, above: BUSY, owner: BUSY, no: BUSY, accept: 'We asked somebody to do it', time: 'They will tell you a time', booked: 'A time is set', doing: 'Somebody is working on it', check: 'Is it fixed? Please tell us', unfixed: 'Not fixed: they come back', fixed: 'You said it is fixed. We close it', finished: 'Done', closed: 'Closed', stopped: 'Stopped' },
+  owner: { new: 'We look at it', who: 'We choose who does it', phone: 'We choose who does it', price: 'We ask for prices', prices: 'We compare prices', above: 'We will ask you', owner: 'We need your answer', no: 'You said no', accept: 'Sent to maintenance', time: 'Maintenance agrees a time', booked: 'A time is set', doing: 'Work has started', check: 'Done, the tenant checks it', unfixed: 'Not fixed yet: they come back', fixed: 'Fixed', finished: 'Done, we look at it', closed: 'Finished', stopped: 'Stopped' },
+  work: { new: 'We look at it', who: 'We choose who does it', phone: 'We choose who does it', price: 'Send your price', prices: 'We have your price', above: 'Wait: the owner must say yes', owner: 'Wait: the owner must say yes', no: 'Wait: the owner must say yes', accept: 'Can you do it?', time: 'Agree a time', booked: 'Go there, then say it is done', doing: 'Say when it is done', check: 'Done, the tenant checks it', unfixed: 'Not fixed: go back', fixed: 'Fixed. Thank you', finished: 'Done, we look at it', closed: 'Finished', stopped: 'Stopped' },
+}
+export const SIDES: Record<Side, string> = { office: 'The office', tenant: 'The tenant', owner: 'The owner', work: 'Maintenance' }
+export const toneOf = (stage: Stage, next: Side | null, me: Side): Tone => stage === 'closed' || stage === 'stopped' ? 'done' : next === me ? 'soon' : 'wait'

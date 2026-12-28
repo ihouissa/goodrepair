@@ -5,7 +5,7 @@ import { APP } from '../shared/app.ts'
 import { todayIn } from '../shared/rules.ts'
 import { endAll, Fault, hashPassword, makeGate, type User } from './auth.ts'
 import type { Db, Row } from './db.ts'
-import type { Mail, MailSetup } from './mail.ts'
+import { noKeys, type Mail, type MailSetup } from './mail.ts'
 import type { Ctx } from './office.ts'
 import type { Box } from './second.ts'
 
@@ -36,7 +36,7 @@ export function messages(ctx: Ctx, box: Box) {
     }), good = list.filter(x => { const ok = z.email().safeParse(x.email).success; if (!ok) none.push(x.name); return ok }); if (!good.length) throw new Fault(400, `No email address: ${none.join(', ')}.`)
     return db.tx(() => { for (const { name, email, address, ...x } of good) { const fill = (s: string) => s.replaceAll('{name}', name).replaceAll('{address}', address), m = mail.queue({ ...x, to_name: name, to_email: email, subject: fill(b.subject), body: fill(b.body), created_by: u.id }); log(u, m.property_id, 'sent', 'message', m.id, 'by email') } return { queued: good.length, none } })
   })
-  app.get<{ Querystring: { property?: string } }>('/api/messages', async req => { const u = manager(req); return (req.query.property ? db.all('SELECT m.*, u.name AS person, p.name AS property FROM messages m LEFT JOIN users u ON u.id = m.created_by LEFT JOIN properties p ON p.id = m.property_id WHERE m.property_id = ? ORDER BY m.created_at DESC LIMIT 300', req.query.property) : db.all('SELECT m.*, u.name AS person, p.name AS property FROM messages m LEFT JOIN users u ON u.id = m.created_by LEFT JOIN properties p ON p.id = m.property_id ORDER BY m.created_at DESC LIMIT 300')).filter(m => mine(u, m) && (u.money || !m.owner_id)) })
+  app.get<{ Querystring: { property?: string } }>('/api/messages', async req => { const u = manager(req); return (req.query.property ? db.all('SELECT m.*, u.name AS person, p.name AS property FROM messages m LEFT JOIN users u ON u.id = m.created_by LEFT JOIN properties p ON p.id = m.property_id WHERE m.property_id = ? ORDER BY m.created_at DESC LIMIT 300', req.query.property) : db.all('SELECT m.*, u.name AS person, p.name AS property FROM messages m LEFT JOIN users u ON u.id = m.created_by LEFT JOIN properties p ON p.id = m.property_id ORDER BY m.created_at DESC LIMIT 300')).filter(m => mine(u, m) && (u.money || !m.owner_id)).map(m => ({ ...m, body: noKeys(m.body) })) })
   app.post<{ Params: { id: string } }>('/api/messages/:id/again', async req => { const u = manager(req), m = db.get('messages', req.params.id); need(); if (!m || !mine(u, m)) throw new Fault(404, 'Not found.'); if (m.state !== 'failed') throw new Fault(409, 'This message is not stopped.'); db.update('messages', m.id, { state: 'waiting', tries: 0, next_try: null }); setImmediate(() => void mail.flush()); return { ok: true } })
   app.post('/api/me/summary', async req => { const u = ctx.me(req), b = parse(z.object({ hour: z.number().int().min(0).max(23).nullable() }), req.body); if (b.hour !== null) need(); db.update('users', u.id, { summary: b.hour, summary_on: b.hour === null ? null : today() }); return { ok: true } })
 

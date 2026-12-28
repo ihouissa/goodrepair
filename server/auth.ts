@@ -5,7 +5,7 @@ import type { Db } from './db.ts'
 
 const scrypt = promisify(scryptCb) as (p: string, s: Buffer, n: number, o: object) => Promise<Buffer>
 const COST = { N: 2 ** 15, r: 8, p: 1, maxmem: 64 * 1024 * 1024 }
-export type User = { id: string; email: string; name: string; role: 'manager' | 'inspector'; every: number; money: number; second: number; summary?: number | null }
+export type User = { id: string; email: string; name: string; role: 'manager' | 'inspector' | 'outside'; every: number; money: number; second: number; summary?: number | null }
 export class Fault extends Error { status: number; constructor(status: number, message: string) { super(message); this.status = status } }
 
 export async function hashPassword(p: string) { const salt = randomBytes(16); return `${salt.toString('hex')}:${(await scrypt(p.normalize('NFKC'), salt, 32, COST)).toString('hex')}` }

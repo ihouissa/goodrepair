@@ -9,6 +9,14 @@ The whole job of a property manager, from an empty house to the last statement. 
 | Route of the visits, in Google Maps | Part: in the order of the times, not the shortest way |
 | Rules of your own: "when the rent is 3 days late, make a task" | Idea |
 
+## The portal
+| | |
+|---|---|
+| Accounts by invitation for tenants, owners, contractors and own maintenance; one person with more than one part | Here |
+| One request from the report to "fixed", with who must act next, and messages with chosen readers | Here |
+| Private links without an account | Here |
+| An email when it is your turn | Next. It needs your own mail server |
+
 ## 2. Homes and buildings
 | | |
 |---|---|

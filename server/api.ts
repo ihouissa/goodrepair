@@ -13,6 +13,7 @@ import type { Db, Row } from './db.ts'
 import { LIMITS, WIDTHS, type Kind, type Store } from './files.ts'
 import { office, type Ctx } from './office.ts'
 import { portal } from './portal.ts'
+import { requests } from './requests.ts'
 import { more } from './more.ts'
 import { folder } from './folder.ts'
 import { messages } from './messages.ts'
@@ -35,7 +36,7 @@ const THINGS = {
   rooms: { word: 'room', shape: { property_id: id, floor_id: id, name, kind: z.enum(keys(ROOM_KINDS)), points, parts: z.record(z.uuid(), z.array(z.string().max(200)).max(2000)), notes: text(5000), archived: flag }, need: ['property_id', 'floor_id', 'name'] },
   items: { word: 'item', shape: { property_id: id, building_id: link, floor_id: link, room_id: link, name, kind: z.enum(keys(ITEM_KINDS)), make: text(200), model: text(200), serial: text(200), install_date: date, life_years: z.number().int().min(1).max(200).nullable(), cost, quantity: z.number().int().min(1).max(100000), warranty_until: date, expires: date, supplier: text(200), notes: text(5000), x: xy, y: xy, archived: flag }, need: ['property_id', 'name'] },
   schedules: { word: 'repeating work', shape: { property_id: id, room_id: link, item_id: link, title: name, details: text(5000), every: z.number().int().min(1).max(1000), unit: z.enum(['day', 'week', 'month', 'year']), first_due: z.string().refine(isDate, 'This is not a date'), count_from: z.enum(['due', 'done']), contractor_id: link, cost, active: flag }, need: ['property_id', 'title', 'every', 'unit', 'first_due'] },
-  jobs: { word: 'job', shape: { property_id: id, room_id: link, item_id: link, problem_id: link, title: name, details: text(5000), assigned_to: link, contractor_id: link, due_date: date, estimate: cost, cost, status: z.enum(keys(JOB_STATES)) }, need: ['property_id', 'title'] },
+  jobs: { word: 'job', shape: { property_id: id, room_id: link, item_id: link, problem_id: link, title: name, details: text(5000), access: text(1000), assigned_to: link, contractor_id: link, due_date: date, estimate: cost, cost, status: z.enum(keys(JOB_STATES)) }, need: ['property_id', 'title'] },
   tenancies: { word: 'tenancy', shape: { property_id: id, names: name, phone: text(100), email: text(200), start_date: z.string().refine(isDate, 'This is not a date'), end_date: date, notes: text(5000), fixed: flag, every: z.enum(['week', 'fortnight']), rent_from: date, last_increase: date, open_balance: z.number().int().min(-1e10).max(1e10), bank_ref: text(60), bond: cost, bond_paid_on: date, bond_lodged_on: date, bond_number: text(60) }, need: ['property_id', 'names', 'start_date'] },
   certificates: { word: 'certificate', shape: { property_id: id, building_id: link, item_id: link, name, kind: z.enum(keys(CERT_KINDS)), number: text(200), issuer: text(200), issued: date, expires: date, remind_days: z.number().int().min(0).max(1000), notes: text(5000) }, need: ['property_id', 'name'] },
 } as const
@@ -60,40 +61,43 @@ export function api(app: FastifyInstance, db: Db, store: Store, testSignIn: () =
   /** Requests in one minute for one visitor. */
   const LIMIT = Number(process.env.RATE ?? 1200), allow = makeLimit()
   // ---- Who may do what ----
-  const me = (req: FastifyRequest): User => { const u = userOf(db, req); if (!u) throw new Fault(401, 'Sign in first.'); if (u.role === 'manager' && !u.second && db.setting('need_second')) throw new Fault(403, 'First set up the second step at sign-in, under Settings.'); return u }
+  /** Tenants, owners and maintenance people have the role "outside". They get nothing from the routes of the office: only /api/my, where every answer looks at their parts. */
+  const me = (req: FastifyRequest): User => { const u = userOf(db, req); if (!u) throw new Fault(401, 'Sign in first.'); if (u.role === 'outside') throw new Fault(403, 'This page is for the office.'); if (u.role === 'manager' && !u.second && db.setting('need_second')) throw new Fault(403, 'First set up the second step at sign-in, under Settings.'); return u }
   /** A manager who sees every property and the money: people, settings, export and backup. */
   const admin = (req: FastifyRequest): User => { const u = manager(req); if (!u.every || !u.money) throw new Fault(403, 'Only a manager with full rights can do this.'); return u }
   const cashier = (req: FastifyRequest): User => { const u = manager(req); if (!u.money) throw new Fault(403, 'You do not have the right to see amounts.'); return u }
   const manager = (req: FastifyRequest): User => { const u = me(req); if (u.role !== 'manager') throw new Fault(403, 'Only a manager can do this.'); return u }
-  const sees = (u: User, property: string) => (u.role === 'manager' && !!u.every) || !!db.one('SELECT 1 FROM property_people WHERE property_id = ? AND user_id = ?', property, u.id)
+  const person_ = (req: FastifyRequest): User => { const u = userOf(db, req); return u?.role === 'outside' ? u : me(req) }
+  const sees = (u: User, property: string) => u.role !== 'outside' && ((u.role === 'manager' && !!u.every) || !!db.one('SELECT 1 FROM property_people WHERE property_id = ? AND user_id = ?', property, u.id))
   /** "Not found" for both, so that nobody can learn what exists. */
   const find = (u: User, table: string, key: string): Row => { const r = db.get(table, key); if (!r || !sees(u, table === 'properties' ? r.id : r.property_id)) throw new Fault(404, 'Not found.'); return r }
   const sameProperty = (property: string, row: Row) => { for (const [k, table] of Object.entries(PARENTS)) if (row[k] && db.get(table, row[k])?.property_id !== property) throw new Fault(400, `${k}: this belongs to another property.`)
     if (row.contractor_id && !db.get('contractors', row.contractor_id)) throw new Fault(400, 'This contractor is not there.')
-    if (row.assigned_to) canWork(row.assigned_to, property) }
-  const canWork = (userId: string, property: string) => { const u = db.get('users', userId) as User & { active: number } | undefined; if (!u?.active || !sees(u, property)) throw new Fault(400, 'This person cannot open this property. Give access first, in Settings.') }
+    if (row.assigned_to) canWork(row.assigned_to, property, true) }
+  /** `job`: an own maintenance worker can get a job in every home, but sees only that job. */
+  const canWork = (userId: string, property: string, job = false) => { const u = db.get('users', userId) as User & { active: number } | undefined; if (!u?.active || !(sees(u, property) || (job && ctx.req!.isWorker(u.id)))) throw new Fault(400, 'This person cannot open this property. Give access first, in Settings.') }
   const visible = (u: User) => u.every ? db.all('SELECT * FROM properties ORDER BY name COLLATE NOCASE') : db.all('SELECT p.* FROM properties p JOIN property_people a ON a.property_id = p.id WHERE a.user_id = ? AND (p.archived = 0 OR ?) ORDER BY p.name COLLATE NOCASE', u.id, u.role === 'manager')
 
   app.addHook('onRequest', async req => {
     // The path as the router understood it: /%61pi/second is /api/second
-    const path = req.routeOptions.url ?? req.url, room = /^\/api\/(signin|second|forgot|reset|setup)/.test(path) ? 'door' : path.startsWith('/api/open/') ? 'open' : 'app'
+    const path = req.routeOptions.url ?? req.url, room = /^\/api\/(signin|second|forgot|reset|setup|join)/.test(path) ? 'door' : path.startsWith('/api/open/') ? 'open' : 'app'
     if ((path.startsWith('/api/') || req.url.includes('%')) && !allow(`${visitor(req)} ${room}`, { door: LIMIT / 20, open: LIMIT / 5, app: LIMIT }[room])) throw new Fault(429, 'Too many requests. Wait one minute.')
     if (req.method === 'GET' || req.method === 'HEAD') return
     // Another website must not send something in the name of a person who is signed in
     const site = req.headers['sec-fetch-site'], from = req.headers.origin
     if ((site && site !== 'same-origin' && site !== 'none') || (from && (URL.canParse(from) ? new URL(from).host : '') !== req.host)) throw new Fault(403, 'This request comes from another website.')
   })
-  app.addHook('preSerialization', async (req, _reply, payload) => /^\/api\/(open\/|me)/.test(req.routeOptions.url ?? req.url) || userOf(db, req)?.money ? payload : hideMoney(payload))
+  app.addHook('preSerialization', async (req, _reply, payload) => /^\/api\/(open\/|my(\/|$)|me(\/|$))/.test(req.routeOptions.url ?? req.url) || userOf(db, req)?.money ? payload : hideMoney(payload))
 
   // ---- Sign in ----
   const gate = makeGate()
   const password = z.string().min(10, 'Use 10 characters or more').max(200), email = z.email('This is not an email address').max(200)
-  const testPeople = (req: FastifyRequest) => testSignIn() && isNear(req) && !testSignInFault(db, 'localhost') ? db.all('SELECT id, name, role FROM users WHERE active = 1 ORDER BY email = ? DESC, name', SAMPLE_MANAGER) : null
+  const testPeople = (req: FastifyRequest) => testSignIn() && isNear(req) && !testSignInFault(db, 'localhost') ? db.all("SELECT id, name, role FROM users WHERE active = 1 ORDER BY email = ? DESC, role = 'outside', name", SAMPLE_MANAGER).map(x => { const p = new Set(db.all('SELECT kind FROM parts WHERE user_id = ?', x.id).map(k => k.kind as string)), all = [...(x.role === 'outside' ? [] : [x.role as string]), ...(p.has('tenant') ? ['tenant'] : []), ...(p.has('owner') ? ['owner'] : []), ...(p.has('contractor') || p.has('worker') ? ['maintenance'] : [])]; return { id: x.id as string, name: x.name as string, role: all.join(' and ') } }) : null
   app.post('/api/test-signin', async (req, reply) => {
     const p = testPeople(req)?.find(x => x.id === (req.body as { id?: string } | null)?.id); if (!p) throw new Fault(404, 'Not found.')
     startSession(db, req, reply, p.id); return { ok: true }
   })
-  app.get('/api/me', async req => { const u = userOf(db, req), people = u ? null : testPeople(req); return { user: u, ...(people ? { testPeople: people } : {}), setup: !db.one('SELECT 1 FROM users'), ...(u ? { settings: settings(), today: today() } : {}) } })
+  app.get('/api/me', async req => { const u = userOf(db, req), people = testPeople(req), { organisation, currency, zone, contact } = settings(); return { user: u, ...(people ? { testPeople: people } : {}), setup: !db.one('SELECT 1 FROM users'), ...(u ? { settings: u.role === 'outside' ? { organisation, currency, zone, contact } : settings(), today: today(), portal: !!db.one('SELECT 1 FROM parts WHERE user_id = ?', u.id) } : {}) } })
   app.post('/api/setup', async (req, reply) => {
     const b = parse(z.object({ name, email, password, organisation: text(200).default(''), currency: z.string().regex(/^[A-Z]{3}$/), zone: text(100).default('') }), req.body), pass = await hashPassword(b.password)
     validZone(b.zone); validCurrency(b.currency)
@@ -133,13 +137,13 @@ export function api(app: FastifyInstance, db: Db, store: Store, testSignIn: () =
   app.post('/api/me/second/off', async req => { const u = signed(req), b = parse(z.object({ password: z.string().max(200) }), req.body); await sure(u, b.password); if (u.role === 'manager' && db.setting('need_second')) throw new Fault(409, 'Managers must have the second step.'); db.update('users', u.id, { second: null, second_last: 0, recovery: '[]' }); log(u, null, 'switched off', 'second step', u.id); return { ok: true } })
   app.post('/api/signout', async (req, reply) => { endSession(db, req, reply); return { ok: true } })
   app.post('/api/me/password', async (req, reply) => {
-    const u = me(req), b = parse(z.object({ old: z.string().max(200), password }), req.body)
+    const u = person_(req), b = parse(z.object({ old: z.string().max(200), password }), req.body)
     gate.check(u.id); gate.wrong(u.id); if (!await checkPassword(b.old, db.get('users', u.id)!.pass)) throw new Fault(403, 'The old password is wrong.'); gate.right(u.id)
     db.update('users', u.id, { pass: await hashPassword(b.password) }); endAll(db, u.id); startSession(db, req, reply, u.id); return { ok: true }
   })
 
   // ---- People and settings ----
-  app.get('/api/people', async req => { const u = me(req), rows = db.all('SELECT id, name, role, active, email, every, money, second IS NOT NULL AS second FROM users ORDER BY name'); if (u.role !== 'manager') return rows.map(({ id, name }) => ({ id, name })); const a = db.all('SELECT * FROM property_people'); if (!u.every || !u.money) return rows.map(({ id, name, role, active }) => ({ id, name, role, active, properties: a.filter(x => x.user_id === id && sees(u, x.property_id)).map(x => x.property_id) })); return rows.map(r => ({ ...r, properties: a.filter(x => x.user_id === r.id).map(x => x.property_id) })) })
+  app.get('/api/people', async req => { const u = me(req), rows = db.all('SELECT id, name, role, active, email, every, money, second IS NOT NULL AS second, id IN (SELECT user_id FROM parts WHERE kind = \'worker\') AS worker FROM users ORDER BY name').filter(r => r.role !== 'outside' || r.worker); if (u.role !== 'manager') return rows.map(({ id, name }) => ({ id, name })); const a = db.all('SELECT * FROM property_people'); if (!u.every || !u.money) return rows.map(({ id, name, role, active, worker }) => ({ id, name, role, active, worker, properties: a.filter(x => x.user_id === id && sees(u, x.property_id)).map(x => x.property_id) })); return rows.map(r => ({ ...r, properties: a.filter(x => x.user_id === r.id).map(x => x.property_id) })) })
   const person = z.object({ name, email, role: z.enum(['manager', 'inspector']), every: flag, money: flag, no_second: z.boolean(), password, active: flag, properties: z.array(id).max(5000) })
   const give = (uid: string, list?: string[]) => { if (!list) return; db.run('DELETE FROM property_people WHERE user_id = ?', uid); for (const p of new Set(list)) { if (!db.get('properties', p)) throw new Fault(400, 'This property is not there.'); db.insert('property_people', { property_id: p, user_id: uid }) } }
   const freeEmail = (e: string | undefined, not = '') => { if (e && db.one('SELECT 1 FROM users WHERE email = ? AND id <> ?', e, not)) throw new Fault(409, 'Somebody already uses this email address.') }
@@ -148,7 +152,7 @@ export function api(app: FastifyInstance, db: Db, store: Store, testSignIn: () =
     db.tx(() => { freeEmail(b.email); db.insert('users', { id: uid, name: b.name, email: b.email, role: b.role, every: b.every ?? 1, money: b.money ?? 1, pass, active: 1, created_at: now() }); give(uid, b.properties); log(u, null, 'added', 'person', uid, b.name) }); return { id: uid }
   })
   app.patch<{ Params: { id: string } }>('/api/people/:id', async req => {
-    const u = admin(req), b = parse(person.partial(), req.body), r = db.get('users', req.params.id); if (!r) throw new Fault(404, 'Not found.')
+    const u = admin(req), b = parse(person.partial(), req.body), r = db.get('users', req.params.id); if (!r) throw new Fault(404, 'Not found.'); if (r.role === 'outside' && ['role', 'every', 'money', 'active', 'properties'].some(k => k in b)) throw new Fault(409, 'This person is not in the office. Change the access under Settings, Access.')
     const { password: p, properties, no_second, ...rest } = b, pass = p && await hashPassword(p)
     db.tx(() => {
       freeEmail(b.email, r.id); db.update('users', r.id, { ...rest, ...(pass ? { pass } : {}), ...(no_second ? { second: null, second_last: 0, recovery: '[]' } : {}) }); give(r.id, properties)
@@ -217,7 +221,7 @@ export function api(app: FastifyInstance, db: Db, store: Store, testSignIn: () =
     if (b.owner_id && !db.get('owners', b.owner_id)) throw new Fault(400, 'This owner is not there.')
     if (b.currency) validCurrency(b.currency)
     if (b.currency !== undefined && (b.currency ?? settings().currency) !== currencyOf(r.id)) { if (db.one('SELECT 1 FROM items WHERE property_id = ? AND cost IS NOT NULL UNION SELECT 1 FROM jobs WHERE property_id = ? AND (cost IS NOT NULL OR estimate IS NOT NULL) UNION SELECT 1 FROM money WHERE property_id = ? UNION SELECT 1 FROM rents WHERE property_id = ? UNION SELECT 1 FROM schedules WHERE property_id = ? AND cost IS NOT NULL', r.id, r.id, r.id, r.id, r.id)) throw new Fault(409, 'There are already amounts for this property. They would be wrong in another currency.'); if (r.owner_id && db.one('SELECT count(*) n FROM properties WHERE owner_id = ?', r.owner_id)!.n > 1) throw new Fault(409, 'All houses of one owner need the same currency.') }
-    db.tx(() => { db.update('properties', r.id, b); log(u, r.id, 'changed', 'property', r.id, Object.keys(b).join(', ')) }); return { ok: true }
+    db.tx(() => { db.update('properties', r.id, b); if (b.owner_id !== undefined && b.owner_id !== r.owner_id) ctx.req!.newOwner(r.id); log(u, r.id, 'changed', 'property', r.id, Object.keys(b).join(', ')) }); return { ok: true }
   })
   app.post('/api/properties/import', async req => {
     const u = manager(req), b = parse(z.object({ csv: z.string().max(5e6), save: z.boolean().default(false) }), req.body)
@@ -277,6 +281,7 @@ export function api(app: FastifyInstance, db: Db, store: Store, testSignIn: () =
       sameProperty(r.property_id, b)
       if (table === 'schedules' && ['first_due', 'every', 'unit', 'count_from'].some(k => k in b)) { const s = { ...r, ...b } as unknown as Repeat, last = db.one("SELECT max(done_date) d FROM jobs WHERE schedule_id = ? AND status = 'done'", r.id)?.d; b.next_due = last && last >= s.first_due ? nextDue({ ...s, next_due: s.first_due }, last) : s.first_due }
       db.tx(() => {
+        const q = table === 'jobs' && 'contractor_id' in b ? ctx.req!.chosen(r) : null; if (q && q.contractor_id !== b.contractor_id) db.update('quotes', q.id, { state: 'declined' })
         db.update(table, r.id, b); log(u, r.property_id, b.archived ? 'removed' : 'changed', word, r.id, `${r.name ?? r.title ?? 'Tenancy'}: ${Object.keys(b).join(', ')}`)
         if (table === 'jobs' && b.status && b.status !== r.status && r.problem_id) db.update('problems', r.problem_id, b.status === 'cancelled' ? { status: 'open', closed_at: null } : { status: 'job', closed_at: null })
       }); return { ok: true }
@@ -291,7 +296,7 @@ export function api(app: FastifyInstance, db: Db, store: Store, testSignIn: () =
           log(u, r.property_id, 'removed', word, r.id, r.name)
           if (used) { db.update(table, r.id, { archived: 1 }); return { ok: true, kept: true } }
         } else log(u, r.property_id, 'removed', word, r.id, r.name ?? r.title ?? '')
-        try { db.run(`DELETE FROM ${table} WHERE id = ?`, r.id) } catch { throw new Fault(409, `This ${word} still has something in it, or a record. Empty it first.`) }
+        try { db.run(`DELETE FROM ${table} WHERE id = ?`, r.id); if (table === 'tenancies') ctx.stopParts!('tenant', r.id) } catch { throw new Fault(409, `This ${word} still has something in it, or a record. Empty it first.`) }
         return { ok: true }
       })
     })
@@ -305,13 +310,17 @@ export function api(app: FastifyInstance, db: Db, store: Store, testSignIn: () =
   function jobRules(u: User, r: Row, b: Row) {
     if ('estimate' in b && b.estimate !== r.estimate && r.approval) Object.assign(b, { approval: '', approval_at: null }) // the owner said yes to another amount
     if (u.role !== 'manager') { if (r.assigned_to !== u.id) throw new Fault(403, 'This job is not given to you.'); if (Object.keys(b).some(k => k !== 'status') || !['open', 'doing'].includes(b.status) || !['open', 'doing'].includes(r.status)) throw new Fault(403, 'Only a manager can change this.') }
+    if (u.role !== 'manager' && ctx.req!.blocked(r)) throw new Fault(409, 'Please wait: the owner has not said yes yet.')
     if (b.status === 'done' && r.status !== 'done') throw new Fault(400, 'Use "Mark as done", so that the date is saved.')
-    if (b.status && b.status !== 'done' && r.status === 'done') Object.assign(b, { done_date: null })
+    if (b.status && b.status !== 'done' && r.status === 'done') Object.assign(b, { done_date: null, finished_at: null, fixed: '', visit_at: null })
+    // Another person does it: the one before loses the job, and the new one starts from the beginning
+    if ('assigned_to' in b && b.assigned_to !== r.assigned_to) Object.assign(b, { accepted_at: ctx.req!.chosen(r) ? r.accepted_at : null, ...(ctx.req!.chosen(r) ? {} : { visit_at: null, finished_at: null, fixed: '' }) })
+    const q = ctx.req!.chosen(r); if ('contractor_id' in b && q && b.contractor_id !== q.contractor_id) Object.assign(b, { accepted_at: null, visit_at: null, finished_at: null, fixed: '' })
     if (r.status === 'cancelled' && b.status && b.status !== 'cancelled' && r.problem_id && db.get('problems', r.problem_id)!.status !== 'open') throw new Fault(409, 'The problem already has another job.')
   }
   app.post<{ Params: { id: string } }>('/api/jobs/:id/done', async req => {
     const u = me(req), r = find(u, 'jobs', req.params.id), b = parse(z.object({ done_date: z.string().refine(isDate, 'This is not a date'), done_note: text(5000).default(''), cost: cost.optional() }), req.body)
-    if (u.role !== 'manager') { if (r.assigned_to !== u.id) throw new Fault(403, 'This job is not given to you.'); }
+    if (u.role !== 'manager') { if (r.assigned_to !== u.id) throw new Fault(403, 'This job is not given to you.'); if (ctx.req!.blocked(r)) throw new Fault(409, 'Please wait: the owner has not said yes yet.') }
     if (!u.money) delete b.cost
     if (r.status === 'done') return { ok: true, already: true }
     if (r.status === 'cancelled') throw new Fault(409, 'This job is cancelled.')
@@ -347,7 +356,7 @@ export function api(app: FastifyInstance, db: Db, store: Store, testSignIn: () =
   app.put<{ Params: { id: string } }>('/api/problems/:id', async req => {
     const u = me(req), key = parse(id, req.params.id), b = parse(z.object({ property_id: id, room_id: link.default(null), item_id: link.default(null), inspection_id: link.default(null), title: name, note: text(5000).default(''), action: z.enum(keys(ACTIONS)), x: xy.optional(), y: xy.optional() }), req.body)
     find(u, 'properties', b.property_id); sameProperty(b.property_id, b)
-    const old = db.get('problems', key)
+    const old = db.get('problems', key); if (!old && db.get('jobs', key)) throw new Fault(409, 'This number is already used.')
     if (old && (old.property_id !== b.property_id)) throw new Fault(404, 'Not found.')
     if (old && u.role !== 'manager' && old.created_by !== u.id) throw new Fault(403, 'Somebody else reported this problem.')
     if (old && old.status !== 'open') return { id: key, status: old.status }
@@ -438,14 +447,14 @@ export function api(app: FastifyInstance, db: Db, store: Store, testSignIn: () =
   app.post<{ Params: { id: string } }>('/api/inspections/:id/reopen', async req => { const u = manager(req), i = inspection(u, req.params.id); if (i.status === 'open') return { ok: true }; db.tx(() => { db.update('inspections', i.id, { status: 'open', finished_at: null, finished_by: null, report: null }); log(u, i.property_id, 'opened again', 'inspection', i.id, i.name) }); return { ok: true } })
 
   // ---- Jobs of all properties, and looking ahead ----
-  app.get('/api/maintenance', async req => { const u = me(req), ok = new Map(visible(u).filter(p => !p.archived).map(p => [p.id, p.name])), of = (sql: string) => db.all(sql).filter(r => ok.has(r.property_id)).map(r => ({ ...r, property: ok.get(r.property_id) }))
-    return { today: today(), jobs: of("SELECT j.*, u.name AS person, c.name AS contractor FROM jobs j LEFT JOIN users u ON u.id = j.assigned_to LEFT JOIN contractors c ON c.id = j.contractor_id ORDER BY ifnull(j.due_date, '9')"), problems: of("SELECT * FROM problems WHERE status = 'open' ORDER BY created_at DESC"), schedules: of('SELECT * FROM schedules WHERE active = 1 ORDER BY next_due'), certificates: of("SELECT * FROM certificates ORDER BY ifnull(expires, '9')") } })
+  app.get('/api/maintenance', async req => { const u = me(req), boss = u.role === 'manager', ok = new Map(visible(u).filter(p => !p.archived).map(p => [p.id, p.name])), of = (sql: string) => db.all(sql).filter(r => ok.has(r.property_id)).map(r => ({ ...r, property: ok.get(r.property_id) }))
+    return { today: today(), jobs: of("SELECT j.*, u.name AS person, c.name AS contractor FROM jobs j LEFT JOIN users u ON u.id = j.assigned_to LEFT JOIN contractors c ON c.id = j.contractor_id ORDER BY ifnull(j.due_date, '9')").map(j => boss && ['open', 'doing'].includes((j as Row).status) ? { ...j, stage: ctx.req!.stageOfJob(j) } : j), problems: of("SELECT * FROM problems WHERE status = 'open' ORDER BY created_at DESC"), schedules: of('SELECT * FROM schedules WHERE active = 1 ORDER BY next_due'), certificates: of("SELECT * FROM certificates ORDER BY ifnull(expires, '9')") } })
   app.get<{ Params: { id: string } }>('/api/jobs/:id', async req => { const u = me(req), j = find(u, 'jobs', req.params.id); return { today: today(), job: j, property: db.get('properties', j.property_id), room: j.room_id && open(db.get('rooms', j.room_id)!), item: j.item_id && db.get('items', j.item_id), problem: j.problem_id && db.get('problems', j.problem_id), schedule: j.schedule_id && db.get('schedules', j.schedule_id), files: db.all("SELECT * FROM files WHERE (owner_type = 'job' AND owner_id = ?) OR (owner_type = 'problem' AND owner_id = ?) OR (kind = 'photo' AND owner_type = 'quote' AND owner_id IN (SELECT id FROM quotes WHERE job_id = ? AND state = 'chosen')) ORDER BY created_at", j.id, j.problem_id ?? '', j.id) } })
   app.get('/api/ahead', async req => { const u = cashier(req); const g = new Map(db.all(`${LATEST} AND e.item_id IS NOT NULL GROUP BY e.item_id`).map(r => [r.item_id, r])), zone = db.setting('zone')
     return { today: today(), items: db.all('SELECT i.id, i.property_id, i.room_id, i.name, i.kind, i.install_date, i.life_years, i.cost, i.quantity, p.name AS property, p.currency FROM items i JOIN properties p ON p.id = i.property_id WHERE i.archived = 0 AND p.archived = 0').filter(i => sees(u, i.property_id)).map(i => { const x = g.get(i.id); return { ...i, currency: i.currency || settings().currency, grade: x?.grade ?? null, graded_on: x ? todayIn(zone, new Date(x.graded_at)) : null } }) } })
 
-  const ctx: Ctx = { app, db, store, me, manager, admin, cashier, mail, currencyOf, find, parse, log, today, now, settings, visible, tenancyOf, canWork, sees }
-  ctx.more = u => portfolioOf(u).alerts; office(ctx); more(ctx); folder(ctx); portal(ctx); messages(ctx, box)
+  const ctx: Ctx = { app, person: person_, db, store, me, manager, admin, cashier, mail, currencyOf, find, parse, log, today, now, settings, visible, tenancyOf, canWork, sees }
+  ctx.more = u => portfolioOf(u).alerts; office(ctx); requests(ctx); more(ctx); folder(ctx); portal(ctx); messages(ctx, box)
 
   // ---- Files ----
   /** Agreements of tenants, and papers with prices, are only for people who may see amounts. */

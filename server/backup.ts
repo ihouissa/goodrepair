@@ -51,9 +51,14 @@ export const roomFor = (dir: string) => { const s = statfsSync(dir); return Math
 const parts = (d: { all: (q: string) => { sql?: string }[] }) => d.all("SELECT sql FROM sqlite_master WHERE type IN ('trigger', 'view')").map(x => x.sql!)
 /** Call it before the swap; call the answer after it. What was stopped since the backup stays stopped: sessions, private links, and people who left. */
 export function afterRestore(db: Db) {
-  const used = !!db.one('SELECT 1 FROM users'), links = new Set(db.all('SELECT digest FROM links').map(l => l.digest)), left = db.all('SELECT id FROM users WHERE active = 0').map(u => u.id as string)
+  const used = !!db.one('SELECT 1 FROM users'), links = new Set(db.all('SELECT digest FROM links').map(l => l.digest)), left = db.all('SELECT id FROM users WHERE active = 0').map(u => u.id as string), given = new Set(db.all('SELECT id FROM parts').map(p => p.id)), off = db.all('SELECT id FROM contractors WHERE archived = 1').map(c => c.id as string), over = db.all("SELECT id FROM tenancies WHERE end_date IS NOT NULL AND end_date < date('now', '-30 days')").map(t => t.id as string), owned = new Map(db.all('SELECT id, owner_id FROM properties').map(p => [p.id as string, p.owner_id as string | null]))
   return () => db.tx(() => {
-    db.run('DELETE FROM sessions'); db.run('DELETE FROM resets'); db.setSetting('restored', new Date().toISOString()); if (!used) return
+    db.run('DELETE FROM sessions'); db.run('DELETE FROM resets'); db.setSetting('restored', new Date().toISOString()); db.run('DELETE FROM invites'); if (!used) return
+    for (const p of db.all('SELECT * FROM parts')) if (!given.has(p.id)) db.run('DELETE FROM parts WHERE id = ?', p.id)
+    // Closed since the backup by another way: a contractor who is not used any more, a tenancy that is over, a home that was sold
+    const shut = (kind: string, ref: string) => { db.run('DELETE FROM parts WHERE kind = ? AND ref_id = ?', kind, ref); db.run('DELETE FROM links WHERE (kind = ? AND ref_id = ?) OR (kind = ? AND ref_id IN (SELECT id FROM quotes WHERE contractor_id = ?))', kind, ref, kind, ref) }
+    for (const c of off) shut('contractor', c); for (const t of over) shut('tenant', t); for (const p of db.all('SELECT id, owner_id FROM properties WHERE owner_id IS NOT NULL')) if (owned.has(p.id) && owned.get(p.id) !== p.owner_id) shut('owner', p.owner_id)
+    db.run("UPDATE users SET active = 0, email = id || '@removed.invalid' WHERE role = 'outside' AND id NOT IN (SELECT user_id FROM parts)")
     for (const l of db.all('SELECT id, digest FROM links')) if (!links.has(l.digest)) db.run('DELETE FROM links WHERE id = ?', l.id)
     for (const id of left) if (db.one("SELECT 1 FROM users WHERE role = 'manager' AND active = 1 AND every = 1 AND money = 1 AND id <> ?", id)) db.run('UPDATE users SET active = 0 WHERE id = ?', id)
   })
