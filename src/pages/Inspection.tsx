@@ -7,7 +7,7 @@ import { noticeText, visitFaults, back } from '../../shared/nz.ts'
 import { ACTIONS, GRADES, type Action } from '../../shared/rules.ts'
 import { del, FileBase, patch, post, refresh } from '../lib/api'
 import { byName } from '../lib/bundle'
-import { decide, fetchPack, Desk, entryKey, send, useOnline, usePack, useWaiting } from '../lib/offline'
+import { decide, fetchPack, Desk, entryKey, keepEnding, send, useOnline, usePack, useWaiting } from '../lib/offline'
 import { useSession } from '../lib/session'
 import { clock, FormDialog, ActionTag, Back, Change, choices, Confirm, Day, Due, Frame, Grade, GradeKey, Load, LongText, PhotoButtons, Pictures, Quiet, Section, useAct, useTitle } from '../parts'
 import { SendDialog } from './Messages'
@@ -46,9 +46,10 @@ function Overview({ pack: p, rooms }: { pack: Pack; rooms: Room[] }) {
     {end && <Finish pack={p} left={rooms.length - done.length} ready={on && !w.saving && !w.waiting && !w.failed.length} onClose={() => setEnd(false)} />}{edit && <Confirm title="Remove this inspection?" text="Nobody has worked on it yet." yes="Remove" onYes={async () => { await del(`/api/inspections/${i.id}`); go('/inspections') }} onClose={() => setEdit(false)} />}{void act}{void today}</>
 }
 function Finish({ pack: p, left, ready, onClose }: { pack: Pack; left: number; ready: boolean; onClose: () => void }) {
-  const [text, setText] = useState(p.inspection.summary), [meter, setMeter] = useState(''), ends = p.inspection.kind === 'in' || p.inspection.kind === 'out', [error, setError] = useState(''), [busy, setBusy] = useState(false), { user } = useSession()
-  const go = async () => { setBusy(true); try { await send(user.id); await post(`/api/inspections/${p.inspection.id}/finish`, { summary: text, meter }); location.reload() } catch (e) { setError((e as Error).message); setBusy(false) } }
-  return <Dialog open onOpenChange={o => !o && onClose()} title="Finish the inspection?" text="It becomes a report. After that, only a manager can open it again." foot={<><Button onClick={onClose}>Not yet</Button><Button kind="main" disabled={!ready || busy} busy={busy} onClick={() => void go()}>Finish</Button></>}>{left > 0 && <Note tone="soon">{left} {left === 1 ? 'room has' : 'rooms have'} no grade. The report will say so.</Note>}{!ready && <Note tone="soon">Something is not sent yet. Wait for a connection.</Note>}<Field label="Summary for the report"><LongText defaultValue={text} onChange={e => setText(e.target.value)} /></Field>{ends && <Field label="Water meter" help="If the tenant pays for water. A photo of the meter helps."><Input value={meter} onChange={e => setMeter(e.target.value)} /></Field>}{error && <p className="fam-error" role="alert">{error}</p>}</Dialog>
+  const [{ summary, meter }, setEnding] = useState(p.ending ?? { summary: p.inspection.summary, meter: p.inspection.meter }), ends = p.inspection.kind === 'in' || p.inspection.kind === 'out', [error, setError] = useState(''), [busy, setBusy] = useState(false), { user } = useSession()
+  const put = (x: { summary?: string; meter?: string }) => { const all = { summary, meter, ...x }; setEnding(all); void keepEnding(user.id, p.inspection.id, all).catch(() => setError('It is not saved. This device may be full.')) }
+  const go = async () => { setBusy(true); try { await send(user.id); await post(`/api/inspections/${p.inspection.id}/finish`, { summary, meter }); location.reload() } catch (e) { setError((e as Error).message); setBusy(false) } }
+  return <Dialog open onOpenChange={o => !o && onClose()} title="Finish the inspection?" text="It becomes a report. After that, only a manager can open it again." foot={<><Button onClick={onClose}>Not yet</Button><Button kind="main" disabled={!ready || busy} busy={busy} onClick={() => void go()}>Finish</Button></>}>{left > 0 && <Note tone="soon">{left} {left === 1 ? 'room has' : 'rooms have'} no grade. The report will say so.</Note>}{!ready && <Note tone="soon">Something is not sent yet. Wait for a connection.</Note>}<Field label="Summary for the report"><LongText defaultValue={summary} onChange={e => put({ summary: e.target.value })} /></Field>{ends && <Field label="Water meter" help="If the tenant pays for water. A photo of the meter helps."><Input value={meter} onChange={e => put({ meter: e.target.value })} /></Field>}{error && <p className="fam-error" role="alert">{error}</p>}</Dialog>
 }
 /** When we go in, and when the tenant was told. The app only warns; a person decides. */
 function Visit({ pack: p, may }: { pack: Pack; may: boolean }) {
