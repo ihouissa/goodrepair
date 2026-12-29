@@ -100,7 +100,9 @@ export function send(user: string): Promise<void> {
 /** Refused lines: try them again, or let them go. */
 export async function decide(user: string, keep: boolean) { await alone(async () => { const d = await db(); for (const o of await d.getAll('ops')) if (o.user === user && o.status === 'failed') { if (keep) await d.put('ops', { ...o, status: 'waiting', error: undefined }); else await d.delete('ops', o.seq!) } }); changed(); if (keep) await send(user) }
 
-export async function fetchPack(user: string, id: string) { const pack = await get<Pack>(`/api/inspections/${id}`); if (canLock()) { await putPack(user, id, pack); changed() } return pack }
+export async function fetchPack(user: string, id: string) { const pack = await get<Pack>(`/api/inspections/${id}`); if (canLock()) { await alone(async () => { const ending = pack.inspection.status === 'open' ? (await getPack(user, id))?.ending : undefined; await putPack(user, id, ending ? { ...pack, ending } : pack) }); changed() } return pack }
+/** The words for the report, before somebody presses Finish. They stay on this device when the question is closed, and go when the inspection is finished. */
+export async function keepEnding(user: string, id: string, ending: NonNullable<Pack['ending']>) { if (!canLock()) return; await alone(async () => { const p = await getPack(user, id); if (p?.inspection.status === 'open') await putPack(user, id, { ...p, ending }) }); changed() }
 /** Begin without signal: the copy is made here, and the server gets it later with the same id. */
 export async function startHere(user: string, start: NewInspection, pack: Pack) { await putPack(user, start.id, pack); await add({ key: `start ${start.id}`, user, inspection: start.id, stamp: uuid(), status: 'waiting', type: 'start', start }) }
 export type Waiting = { saving: boolean; waiting: number; failed: { error: string }[] }
