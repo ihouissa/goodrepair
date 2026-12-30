@@ -118,6 +118,8 @@ ALTER TABLE jobs ADD COLUMN access TEXT NOT NULL DEFAULT '';
 ALTER TABLE jobs ADD COLUMN approval_by TEXT;
 UPDATE jobs SET approval_by = (SELECT owner_id FROM properties p WHERE p.id = jobs.property_id) WHERE approval <> '';
 UPDATE jobs SET accepted_at = (SELECT ifnull(given_at, q.created_at) FROM quotes q WHERE q.job_id = jobs.id AND q.state = 'chosen'), finished_at = (SELECT bill_at FROM quotes q WHERE q.job_id = jobs.id AND q.state = 'chosen'), finished_text = ifnull((SELECT done_text FROM quotes q WHERE q.job_id = jobs.id AND q.state = 'chosen'), '');
+`, `
+ALTER TABLE applicants ADD COLUMN stage_before TEXT NOT NULL DEFAULT 'viewer';
 `]
 export const SCHEMA = STEPS.length
 
