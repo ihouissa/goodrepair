@@ -7,6 +7,8 @@ Changed: a cost above the limit of the owner is asked by itself, and the work wa
 
 New: the first page reminds a manager with full rights when the last backup is a week old, or a month if you choose that. Settings shows the date of the last backup.
 
+Fixed: a person who applied for a home, and whom you declined, could not come back to the list, and was deleted after 30 days. Now "Back to the list" brings the person to the same step as before, with the application and the checks.
+
 Fixed: when a manager opened a finished inspection again, the water meter reading of the start or end of a tenancy was gone, and the next report had none. And the summary that you type at the end stays now when you press "Not yet" and go back to a room.
 
 Fixed: a rent payment that you wrote down by hand was counted a second time when the same payment came in the file of the bank. Now the app sees that it is the same money, and says so at the line.

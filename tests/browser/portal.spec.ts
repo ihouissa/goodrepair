@@ -2,8 +2,9 @@ import { expect, test, type Page } from '@playwright/test'
 import { api, enter, sample } from './help'
 const iso = (n: number) => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10), fits = (p: Page) => p.evaluate(() => document.documentElement.scrollWidth - innerWidth)
 
+// Letters, not digits: a name with 250 in it looks like the price that the tenant must not see
 test('a request goes from the tenant through the owner and maintenance, and back', async ({ page }, info) => {
-  test.setTimeout(90_000); const tag = `${info.project.name}${Date.now() % 1e6}`, phone = async () => { const p = await (await page.context().browser()!.newContext({ viewport: { width: 390, height: 844 } })).newPage(); return p }
+  test.setTimeout(90_000); const tag = `${info.project.name}${String(Date.now() % 1e6).replace(/\d/g, d => 'abcdefghij'[+d])}`, phone = async () => { const p = await (await page.context().browser()!.newContext({ viewport: { width: 390, height: 844 } })).newPage(); return p }
   await enter(page); const property = (await api(page, 'POST', 'properties', { name: `Portal ${tag}`, address: `1 Portal ${tag}`, type: 'house', country: 'New Zealand' })).id, owner = (await api(page, 'POST', 'owners', { name: `Olive ${tag}`, spend_limit: 10000 })).id, ten = (await api(page, 'POST', 'tenancies', { property_id: property, names: `Tia ${tag}`, phone: '021 111', start_date: iso(-30) })).id, con = (await api(page, 'POST', 'contractors', { name: `Pipes ${tag}` })).id; await api(page, 'POST', `owners/${owner}/properties`, { ids: [property] }); await api(page, 'POST', `tenancies/${ten}/rent`, { amount: 40000, from_date: iso(-30) })
   const join = async (path: string) => { const p = await phone(); await p.goto(path); await p.getByLabel('Choose a password').fill('long-enough-1'); await p.getByRole('button', { name: 'Start' }).click(); return p }
   // The manager invites the tenant on the page of the tenancy, and copies the link: no mail server
