@@ -4,7 +4,7 @@ import { Link, NavLink, useLocation, useNavigate } from 'react-router'
 import { ArrowLeft, Building2, Camera, Ellipsis, HandCoins, KeyRound, Mail as MailIcon, Sun, Users, ClipboardCheck, CloudOff, Download, FileText, ImagePlus, Settings as Cog, TrendingUp, Trash2, TrendingDown, Minus, Upload, Wrench, type LucideIcon } from 'lucide-react'
 import { Button, Checkbox, cx, Dialog, Empty, Field, IconButton, Input, List, Loading, Num, Option, Select, State, Tag, useToast, type RowData, type Tone } from './family'
 import { APP } from '../shared/app.ts'
-import { ACTIONS, change, GRADES, gradeWord, inWords, JOB_STATES, money, plainMoney, readMoney, todayIn, when, type Action } from '../shared/rules.ts'
+import { ACTIONS, change, GRADES, gradeWord, inWords, JOB_STATES, money, plainMoney, readMoney, readNumber, todayIn, when, type Action } from '../shared/rules.ts'
 import { del, fileUrl, http, refresh, upload, useOld, type ApiError } from './lib/api'
 import { useSession } from './lib/session'
 import { clean, shrink, useOnline, useWaiting } from './lib/offline'
@@ -102,7 +102,7 @@ export function FormDialog({ title, text, fields, value = {}, onSave, onClose, s
       const x = v[f.key]
       if (f.need && !String(x).trim()) return setError(`${f.label} is empty.`)
       if (f.kind === 'money') { const m = readMoney(x, coin); if (m === undefined) return setError(`${f.label}: write an amount, for example 1250.`); out[f.key] = m }
-      else if (f.kind === 'number') { const n = String(x).trim() ? Number(String(x).replace(/,/g, '')) : null; if (n !== null && !Number.isFinite(n)) return setError(`${f.label}: write a number.`); if (n !== null || !f.need) out[f.key] = n }
+      else if (f.kind === 'number') { const n = String(x).trim() ? readNumber(String(x)) : null; if (n !== null && !Number.isFinite(n)) return setError(`${f.label}: write a number.`); if (n !== null || !f.need) out[f.key] = n }
       else out[f.key] = f.kind === 'date' || f.kind === 'datetime' || (f.kind === 'select' && f.none) ? x || null : x
     }
     setBusy(true); setError('')

@@ -1,7 +1,7 @@
 // Rent, notices, bond, bank lines and owner statements. Plain functions. Amounts are whole numbers in the smallest unit.
 // Rules for New Zealand: tenancy.govt.nz and the Residential Tenancies Act 1986, read on 26 December 2026. See docs/new-zealand.md.
 import { readCsv } from './csv.ts'
-import { addDays, addMonths, dayText, daysBetween, isDate, readMoney } from './rules.ts'
+import { addDays, addMonths, dayText, daysBetween, isDate, readMoney, readNumber } from './rules.ts'
 
 // ---- Working days, as in section 2 of the Act. The anniversary day of the province is not in it: count one more day if it falls inside ----
 const MATARIKI = '2024-06-28 2025-06-20 2026-07-10 2027-06-25 2028-07-14 2029-07-06 2030-06-21 2031-07-11 2032-07-02 2033-06-24 2034-07-07 2035-06-29 2036-07-18 2037-07-10 2038-06-25 2039-07-15 2040-07-06'.split(' ')
@@ -108,7 +108,7 @@ export function readBank(csv: string, currency: string, own?: BankCols): { lines
   const at = cols.top, d = cols.date, words = cols.words
   const seen = new Map<string, number>(), lines: BankLine[] = []; let skipped = 0
   rows.slice(at + 1).forEach((r, i) => {
-    const date = anyDate(r[d] ?? ''), both = cols.amount < 0, inn = both ? (r[cols.credit] ?? '').replace(/[$\s]/g, '') : '', isIn = both && !!inn && Number(inn.replace(/,/g, '')) !== 0, raw = both ? isIn ? inn : (r[cols.debit] ?? '').replace(/[$\s]/g, '') : (r[cols.amount] ?? '').replace(/[$\s]/g, ''), out = both ? !isIn : /^-|^\(/.test(raw), amount = readMoney(raw.replace(/^[+-]|[()]/g, ''), currency); if (!date || amount == null) { skipped++; return }
+    const date = anyDate(r[d] ?? ''), both = cols.amount < 0, inn = both ? (r[cols.credit] ?? '').replace(/[$\s]/g, '') : '', isIn = both && !!inn && readNumber(inn) !== 0, raw = both ? isIn ? inn : (r[cols.debit] ?? '').replace(/[$\s]/g, '') : (r[cols.amount] ?? '').replace(/[$\s]/g, ''), out = both ? !isIn : /^-|^\(/.test(raw), amount = readMoney(raw.replace(/^[+-]|[()]/g, ''), currency); if (!date || amount == null) { skipped++; return }
     const text = words.map(w => (r[w] ?? '').trim()).filter(Boolean).join(' '), k = `${date}|${out ? '-' : ''}${amount}|${text.toLowerCase()}`, n = (seen.get(k) ?? 0) + 1; seen.set(k, n); lines.push({ line: at + 2 + i, date, amount: out ? -amount : amount, text, key: `${k}|${n}` }) // two equal lines on one day are two payments
   }); return { lines, skipped, rows: rows.slice(0, 12), cols }
 }

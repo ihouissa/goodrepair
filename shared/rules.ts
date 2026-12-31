@@ -55,10 +55,20 @@ export function inWords(date: string, today: string) {
 
 // ---- Money: whole numbers in the smallest unit. Some Gulf currencies have three decimals ----
 export const digits = (currency: string) => new Intl.NumberFormat('en', { style: 'currency', currency }).resolvedOptions().maximumFractionDigits ?? 2
+/** The number as a computer writes it. "1,250.50" and "1,25,000" lose their commas. "450,50" is 450.50: some phones and countries have a comma and no dot. Undefined when the commas make no sense, so that nobody pays 100 times too much. */
+export function noCommas(text: string): string | undefined {
+  const s = text.replace(/\s/g, '')
+  if (!s.includes(',')) return s
+  if (/^-?[1-9]\d{0,2}(,\d{2,3})*,\d{3}(\.\d*)?$/.test(s)) return s.replace(/,/g, '')
+  return /^-?\d+,\d{1,2}$/.test(s) ? s.replace(',', '.') : undefined
+}
+/** A number that a person wrote, or NaN. */
+export const readNumber = (text: string) => Number(noCommas(text) ?? NaN)
 /** "1,250.50" becomes 125050. Null when it is empty, undefined when it is not money. */
 export function readMoney(text: string | number | null | undefined, currency: string): number | null | undefined {
-  const s = String(text ?? '').replace(/[\s,]/g, '')
-  if (!s) return null
+  const s = noCommas(String(text ?? ''))
+  if (s === '') return null
+  if (s === undefined) return undefined
   const n = digits(currency), m = /^(\d{1,12})(?:\.(\d+))?$/.exec(s)
   if (!m || (m[2] ?? '').replace(/0+$/, '').length > n) return undefined
   return Number(m[1]) * 10 ** n + Number((m[2] ?? '').slice(0, n).padEnd(n, '0') || 0)

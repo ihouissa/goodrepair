@@ -1,5 +1,5 @@
 // Lists from a spreadsheet: which column is what, and the faults of each line. Nothing is saved by this code.
-import { isDate, ITEM_KINDS, PROPERTY_TYPES, readMoney } from './rules.ts'
+import { isDate, ITEM_KINDS, PROPERTY_TYPES, readMoney, readNumber } from './rules.ts'
 
 export type Cell = string | number | boolean | null
 export type Want = { key: string; label: string; names: string; need?: boolean; kind?: 'date' | 'money' | 'number' | 'choice'; items?: Record<string, string>; min?: number; max?: number }
@@ -33,7 +33,7 @@ export function readLines(kind: ListKind, rows: Cell[][], cols: Record<string, n
       if (f.kind && s.length > 60) { value[f.key] = null; faults.push(`${f.label}: "${s.slice(0, 30)}…" is too long`); continue }
       if (f.kind === 'date') { const d = readDay(raw); if (d === undefined) faults.push(`${f.label}: "${s.slice(0, 30)}" is not a date. Write it like 31/12/2026`); value[f.key] = d ?? null }
       else if (f.kind === 'money') { const m = readMoney(typeof raw === 'number' ? Number(raw.toFixed(3)) : s.replace(/^[A-Z]{3}|[^\d.,\-\s]/gi, '').trim(), currency); if (m === undefined || m === null) faults.push(`${f.label}: "${s.slice(0, 30)}" is not an amount`); value[f.key] = m ?? null }
-      else if (f.kind === 'number') { const n = Number(s.replace(/,/g, '').replace(/\s*(years?|yrs?|m2|m²|sqm)$/i, '')); if (!Number.isFinite(n) || n < (f.min ?? 0) || n > (f.max ?? 1e9)) faults.push(`${f.label}: "${s.slice(0, 30)}" is not right`); else value[f.key] = f.key === 'size_m2' ? n : Math.round(n) }
+      else if (f.kind === 'number') { const n = readNumber(s.replace(/\s*(years?|yrs?|m2|m²|sqm)$/i, '')); if (!Number.isFinite(n) || n < (f.min ?? 0) || n > (f.max ?? 1e9)) faults.push(`${f.label}: "${s.slice(0, 30)}" is not right`); else value[f.key] = f.key === 'size_m2' ? n : Math.round(n) }
       else if (f.kind === 'choice') { const p = plain(s), k = Object.entries(f.items!).find(([a, b]) => plain(a) === p || plain(b) === p || (a === 'fortnight' && /^(fortnight|2 week|two week)/.test(p)) || (a === 'week' && /^week/.test(p)))?.[0]; if (k) value[f.key] = k; else { value[f.key] = 'other' in f.items! ? 'other' : null; if ('other' in f.items!) notes.push(`${f.label} "${s.slice(0, 30)}" is not known: "Other" is used`); else faults.push(`${f.label}: "${s.slice(0, 30)}" is not known. Use ${Object.values(f.items!).join(' or ')}`) } }
       else value[f.key] = s.slice(0, f.key === 'notes' ? 5000 : 200)
     }
