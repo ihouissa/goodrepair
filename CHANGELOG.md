@@ -7,6 +7,8 @@ Changed: a cost above the limit of the owner is asked by itself, and the work wa
 
 New: the first page reminds a manager with full rights when the last backup is a week old, or a month if you choose that. Settings shows the date of the last backup.
 
+Fixed: an amount with a comma for the cents, such as "450,50", was saved as 45,050. Now it is 450.50, in every form, in lists that you import and in the file of the bank. "1,250" is still 1250. Commas that make no sense are refused. A fee of "8,5" percent was 85, and is 8.5 now.
+
 Fixed: a person who applied for a home, and whom you declined, could not come back to the list, and was deleted after 30 days. Now "Back to the list" brings the person to the same step as before, with the application and the checks.
 
 Fixed: when a manager opened a finished inspection again, the water meter reading of the start or end of a tenancy was gone, and the next report had none. And the summary that you type at the end stays now when you press "Not yet" and go back to a room.

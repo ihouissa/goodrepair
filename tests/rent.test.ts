@@ -32,6 +32,10 @@ test('bank: other shapes of files, two equal payments, money going out', () => {
   const a = readBank('Type,Details,Particulars,Code,Reference,Amount,Date\nBP,J SMITH,Rent,,RIMU12,600.00,03/08/2026\nBP,J SMITH,Rent,,RIMU12,600.00,03/08/2026\nEP,SHOP,,,,-20.50,04/08/2026\n', 'NZD').lines; assert.deepEqual(a.map(l => [l.date, l.amount]), [['2026-08-03', 60000], ['2026-08-03', 60000], ['2026-08-04', -2050]]); assert.notEqual(a[0].key, a[1].key)
   const b = readBank('Created: today\nBank 12\n\nDate,Unique Id,Tran Type,Payee,Memo,Amount\n2026/08/03,1,D/C,SMITH J,rent,600\nx,,,,,\n', 'NZD'); assert.equal(b.lines[0].amount, 60000); assert.equal(b.skipped, 1); assert.throws(() => readBank('a,b\n1,2', 'NZD'))
 })
+test('bank: a file with a comma for the cents', () => {
+  assert.deepEqual(readBank('Date;Payee;Amount\n03/08/2026;SMITH;600,00\n04/08/2026;SHOP;-20,50\n', 'NZD').lines.map(l => l.amount), [60000, -2050])
+  assert.deepEqual(readBank('Date;Payee;Credit;Debit\n03/08/2026;SMITH;1 600,00;0,00\n04/08/2026;SHOP;0,00;20,50\n', 'NZD').lines.map(l => l.amount), [160000, -2050])
+})
 test('bank: a suggestion says how sure it is', () => { const c = [{ id: 'a', names: 'Jo Smith', bank_ref: 'RIMU12', amounts: [60000] }, { id: 'b', names: 'Māia Tūī', bank_ref: '', amounts: [55000] }], m = (text: string, amount: number) => { const x = matchLine({ line: 1, date: '', key: '', text, amount }, c); return [x.id, x.sure] }; assert.deepEqual(m('X RIMU12', 1), ['a', 'yes']); assert.deepEqual(m('MAIA T', 55000), ['b', 'yes']); assert.deepEqual(m('J SMITH', 100), ['a', 'maybe']); assert.deepEqual(m('nothing', 55000), ['b', 'maybe']); assert.deepEqual(m('nothing', 1), [null, 'no']) })
 test('bank: a payment by hand and its bank line are the same money, one time', () => {
   const l = (key: string, date: string, amount = 50000, tenancy_id = 'a') => ({ key, date, amount, tenancy_id }), h = (id: string, date: string) => ({ id, date, amount: 50000, tenancy_id: 'a' }), is = (lines: ReturnType<typeof l>[], hand: ReturnType<typeof h>[]) => [...sameMoney(lines, hand)].map(([k, x]) => `${k}=${x.id}`).sort()

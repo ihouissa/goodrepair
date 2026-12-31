@@ -19,7 +19,7 @@ export function readCsv(text: string, all = false): string[][] {
 const safe = (v: unknown) => { let s = v == null ? '' : typeof v === 'object' ? JSON.stringify(v) : String(v); if (typeof v === 'string' && /^[=+\-@\t\r]/.test(s)) s = `'${s}`; return /[",\n\r;]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s }
 export const writeCsv = (head: string[], rows: unknown[][]) => '\uFEFF' + [head, ...rows].map(r => r.map(safe).join(',')).join('\r\n') + '\r\n'
 
-import { PROPERTY_TYPES } from './rules.ts'
+import { PROPERTY_TYPES, readNumber } from './rules.ts'
 export const PROPERTY_COLUMNS = ['name', 'address', 'city', 'country', 'type', 'size_m2', 'year_built', 'owner', 'notes'] as const
 const names: Record<string, typeof PROPERTY_COLUMNS[number]> = { property: 'name', 'property name': 'name', street: 'address', size: 'size_m2', area: 'size_m2', 'size m2': 'size_m2', year: 'year_built', 'year built': 'year_built', built: 'year_built', landlord: 'owner', note: 'notes' }
 export type NewProperty = { name: string; address: string; city: string; country: string; type: string; size_m2: number | null; year_built: number | null; owner: string; notes: string }
@@ -30,7 +30,7 @@ export function readProperties(text: string, existing: string[] = [], thisYear =
   if (!cols.includes('name')) throw new Error('The first line must have a column "name".')
   const lines = rows.map((r, i) => {
     const o = Object.fromEntries(PROPERTY_COLUMNS.map(c => [c, (cols.includes(c) ? r[cols.indexOf(c)] ?? '' : '').trim()])) as Record<typeof PROPERTY_COLUMNS[number], string>, faults: string[] = []
-    const num = (s: string) => s ? Number(s.replace(/,/g, '')) : null, size = num(o.size_m2), year = num(o.year_built)
+    const num = (s: string) => s ? readNumber(s) : null, size = num(o.size_m2), year = num(o.year_built)
     if (!o.name) faults.push('No name'); else if (o.name.length > 200) faults.push('The name is too long'); else if (seen.has(o.name.toLowerCase())) faults.push('This name is already there')
     if (o.name) seen.add(o.name.toLowerCase())
     if (size !== null && !(size > 0 && size < 1e8)) faults.push('The size is not a number')

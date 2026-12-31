@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { addMonths, attention, backupDue, change, daysBetween, inWords, isDate, lookAhead, money, nextDue, plainMoney, readMoney, STANDARD, todayIn, when, type Repeat } from '../shared/rules.ts'
+import { addMonths, attention, backupDue, change, daysBetween, inWords, isDate, lookAhead, money, nextDue, plainMoney, readMoney, readNumber, STANDARD, todayIn, when, type Repeat } from '../shared/rules.ts'
 import { readCsv, readProperties, writeCsv } from '../shared/csv.ts'
 import { nameRooms } from '../shared/roomnames.ts'
 import { area, crosses, findRooms, findRoomsAnyScale, inside, middle, holes, nearWall, onWall, scaleFrom, shapeFault, type Point } from '../shared/geometry.ts'
@@ -23,6 +23,12 @@ test('money: no rounding, three decimals in Kuwait, none in Japan', () => {
   assert.equal(readMoney('1,250.50', 'AED'), 125050); assert.equal(readMoney('1.005', 'KWD'), 1005); assert.equal(readMoney('1.005', 'AED'), undefined); assert.equal(readMoney('500', 'JPY'), 500); assert.equal(readMoney('', 'AED'), null)
   for (const x of ['-5', 'abc', '1e9', '12.']) assert.equal(readMoney(x, 'AED'), undefined)
   assert.equal(readMoney('0.29', 'USD'), 29); assert.equal(plainMoney(1005, 'KWD'), '1.005'); assert.match(money(125050, 'AED'), /1,250\.50/); assert.match(money(125000, 'AED'), /1,250$/)
+})
+test('money: a comma for cents never makes the amount 100 times larger', () => {
+  for (const [x, is] of [['450,50', 45050], ['450,5', 45050], ['0,50', 50], ['1,250', 125000], ['12,345,678.90', 1234567890], ['1,25,000', 12500000], ['1 250,50', 125050]] as const) assert.equal(readMoney(x, 'NZD'), is, x)
+  for (const x of ['1,2,3', '1.250,50', '0,500', '12,3456', ',50', '5,', ',']) assert.equal(readMoney(x, 'NZD'), undefined, x)
+  assert.equal(readMoney('1,005', 'KWD'), 1005000); assert.equal(readMoney('450,50', 'JPY'), undefined); assert.equal(readMoney(' ', 'NZD'), null)
+  assert.equal(readNumber('8,5'), 8.5); assert.equal(readNumber('1,200'), 1200); assert.equal(readNumber('-1,5'), -1.5); assert.ok(Number.isNaN(readNumber('1,2,3')))
 })
 test('looking ahead: age, grade, repeats, and what is not in the sum', () => {
   const it = (o: object) => ({ id: 'a', name: 'Pump', install_date: '2017-03-01', life_years: 12, cost: 100000, ...o }), a = { ...STANDARD, inflation: 10 }, t = '2026-12-26'
