@@ -7,6 +7,8 @@ Changed: a cost above the limit of the owner is asked by itself, and the work wa
 
 New: the first page reminds a manager with full rights when the last backup is a week old, or a month if you choose that. Settings shows the date of the last backup.
 
+Fixed: the invoice for the management fee showed the percentage of today, also for an older month. After a change from 8% to 9%, it said "9%" next to an amount of 8%. Now it shows the percentage of its own month. The amounts were right.
+
 Fixed: an amount with a comma for the cents, such as "450,50", was saved as 45,050. Now it is 450.50, in every form, in lists that you import and in the file of the bank. "1,250" is still 1250. Commas that make no sense are refused. A fee of "8,5" percent was 85, and is 8.5 now.
 
 Fixed: a person who applied for a home, and whom you declined, could not come back to the list, and was deleted after 30 days. Now "Back to the list" brings the person to the same step as before, with the application and the checks.
