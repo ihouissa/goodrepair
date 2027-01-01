@@ -137,7 +137,7 @@ export const isIn = (k: string) => k === 'rent' || k === 'other_in' || k === 'ow
 export type MoneyRow = { id?: string; property_id: string | null; kind: MoneyKind; amount: number; date: string; text: string }
 export const signed = (r: { kind: string; amount: number }) => isIn(r.kind) ? r.amount : -r.amount
 /** The fee is a part of the rent that came in, plus tax on the fee. */
-export function feeOf(rows: MoneyRow[], from: string, to: string, percent: number, tax: number) { const rent = rows.filter(r => r.kind === 'rent' && r.date >= from && r.date <= to).reduce((s, r) => s + r.amount, 0), net = Math.round(rent * percent / 100), gst = Math.round(net * tax / 100); return { rent, net, tax: gst, total: net + gst } }
+export function feeOf(rows: MoneyRow[], from: string, to: string, percent: number, tax: number) { const rent = rows.filter(r => r.kind === 'rent' && r.date >= from && r.date <= to).reduce((s, r) => s + r.amount, 0), net = Math.round(rent * percent / 100), gst = Math.round(net * tax / 100); return { percent, rent, net, tax: gst, total: net + gst } }
 export function statement(rows: MoneyRow[], from: string, to: string) {
   const before = rows.filter(r => r.date < from).reduce((s, r) => s + signed(r), 0), inside = rows.filter(r => r.date >= from && r.date <= to).sort((a, b) => a.date.localeCompare(b.date)), sum = (f: (r: MoneyRow) => boolean) => inside.filter(f).reduce((s, r) => s + r.amount, 0)
   const income = sum(r => isIn(r.kind)), costs = sum(r => r.kind === 'bill' || r.kind === 'fee'), paid = sum(r => r.kind === 'payout'); return { from, to, before, income, costs, paid, after: before + income - costs - paid, rows: inside }
